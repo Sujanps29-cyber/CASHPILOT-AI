@@ -1,0 +1,56 @@
+{
+  "seed": 42,
+  "scope": "Controlled synthetic in-sample evaluation; deliberately separated groups and injected amount anomalies, not real-world accuracy",
+  "selected_k": 3,
+  "diagnostics": [
+    {
+      "k": 1,
+      "inertia": 300.00000000000006,
+      "silhouette": null
+    },
+    {
+      "k": 2,
+      "inertia": 57.104108258137174,
+      "silhouette": 0.7943158075746422
+    },
+    {
+      "k": 3,
+      "inertia": 0.006755336350301606,
+      "silhouette": 0.9953383740840984
+    },
+    {
+      "k": 4,
+      "inertia": 0.003937608170357289,
+      "silhouette": 0.8685008362911094
+    },
+    {
+      "k": 5,
+      "inertia": 0.0026901943350017493,
+      "silhouette": 0.7537962017963957
+    },
+    {
+      "k": 6,
+      "inertia": 0.0016080676647481583,
+      "silhouette": 0.766578330778412
+    },
+    {
+      "k": 7,
+      "inertia": 0.001088497203184325,
+      "silhouette": 0.6584600994197723
+    },
+    {
+      "k": 8,
+      "inertia": 0.0008037511107391561,
+      "silhouette": 0.6148723892719009
+    }
+  ],
+  "adjusted_rand_index": 1.0,
+  "anomaly": {
+    "n": 200,
+    "injected": 10,
+    "flagged": 10,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+  }
+}

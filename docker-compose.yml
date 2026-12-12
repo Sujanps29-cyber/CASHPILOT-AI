@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: cashpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: cashpilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U cashpilot -d cashpilot']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  api:
+    build: ./backend
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      FRONTEND_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: 'false'
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./datasets:/datasets:ro
+      - ./experiments:/experiments:ro
+    ports: ['127.0.0.1:8000:8000']
+volumes:
+  pgdata:

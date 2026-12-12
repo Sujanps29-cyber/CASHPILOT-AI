@@ -1,0 +1,1241 @@
+{
+  "constrained": {
+    "opening": 900000,
+    "reserve": 100000,
+    "net": [
+      0,
+      200000,
+      -200000
+    ],
+    "results": [
+      {
+        "algorithm": "FIFO",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1887000,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 1000000,
+        "paid_count": 1,
+        "reserve_breach_days": 0,
+        "minimum_balance": 100000,
+        "closing_balance": 100000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.03475200000480072,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 800000,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 200000,
+            "supplier_payment": 0,
+            "balance": 300000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": 1,
+            "payment": 800000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "Greedy",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1408200,
+        "penalties": 0,
+        "discounts": 35000,
+        "deferred": 1100000,
+        "paid_count": 1,
+        "reserve_breach_days": 0,
+        "minimum_balance": 235000,
+        "closing_balance": 235000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.025869000012335164,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 665000,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 200000,
+            "supplier_payment": 0,
+            "balance": 435000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": 1,
+            "payment": 665000,
+            "penalty": 0,
+            "discount": 35000,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "CBC MILP",
+        "status": "SOLVER_UNAVAILABLE",
+        "feasible": false,
+        "objective": null,
+        "execution_ms": 0.08599900002081995
+      }
+    ],
+    "enumeration_reference": {
+      "algorithm": "Enumeration reference (not CBC)",
+      "status": "EXACT_ENUMERATION",
+      "feasible": true,
+      "objective": 1408200,
+      "penalties": 0,
+      "discounts": 35000,
+      "deferred": 1100000,
+      "paid_count": 1,
+      "reserve_breach_days": 0,
+      "minimum_balance": 235000,
+      "closing_balance": 235000,
+      "funding_gap": 0,
+      "reserve_gap": 0,
+      "execution_ms": 0.14014999999290012,
+      "points": [
+        {
+          "day": 1,
+          "net_before_suppliers": 0,
+          "supplier_payment": 665000,
+          "balance": 235000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 2,
+          "net_before_suppliers": 200000,
+          "supplier_payment": 0,
+          "balance": 435000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 3,
+          "net_before_suppliers": -200000,
+          "supplier_payment": 0,
+          "balance": 235000,
+          "reserve_shortfall": 0
+        }
+      ],
+      "schedule": [
+        {
+          "invoice_id": 1,
+          "reference": "A",
+          "supplier": "Supplier A",
+          "amount": 800000,
+          "due_day": 1,
+          "payment_day": null,
+          "payment": 0,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 1
+        },
+        {
+          "invoice_id": 2,
+          "reference": "B",
+          "supplier": "Supplier B",
+          "amount": 700000,
+          "due_day": 2,
+          "payment_day": 1,
+          "payment": 665000,
+          "penalty": 0,
+          "discount": 35000,
+          "priority": 5
+        },
+        {
+          "invoice_id": 3,
+          "reference": "C",
+          "supplier": "Supplier C",
+          "amount": 300000,
+          "due_day": 3,
+          "payment_day": null,
+          "payment": 0,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 3
+        }
+      ]
+    }
+  },
+  "no_receipts": {
+    "opening": 900000,
+    "reserve": 100000,
+    "net": [
+      0,
+      0,
+      -200000
+    ],
+    "results": [
+      {
+        "algorithm": "FIFO",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1473200,
+        "penalties": 0,
+        "discounts": 35000,
+        "deferred": 1100000,
+        "paid_count": 1,
+        "reserve_breach_days": 1,
+        "minimum_balance": 35000,
+        "closing_balance": 35000,
+        "funding_gap": 0,
+        "reserve_gap": 65000,
+        "execution_ms": 0.014681999999766049,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 665000,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": 35000,
+            "reserve_shortfall": 65000
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": 1,
+            "payment": 665000,
+            "penalty": 0,
+            "discount": 35000,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "Greedy",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1473200,
+        "penalties": 0,
+        "discounts": 35000,
+        "deferred": 1100000,
+        "paid_count": 1,
+        "reserve_breach_days": 1,
+        "minimum_balance": 35000,
+        "closing_balance": 35000,
+        "funding_gap": 0,
+        "reserve_gap": 65000,
+        "execution_ms": 0.015173000008417148,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 665000,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": 35000,
+            "reserve_shortfall": 65000
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": 1,
+            "payment": 665000,
+            "penalty": 0,
+            "discount": 35000,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "CBC MILP",
+        "status": "SOLVER_UNAVAILABLE",
+        "feasible": false,
+        "objective": null,
+        "execution_ms": 0.06993499999907726
+      }
+    ],
+    "enumeration_reference": {
+      "algorithm": "Enumeration reference (not CBC)",
+      "status": "EXACT_ENUMERATION",
+      "feasible": true,
+      "objective": 1473200,
+      "penalties": 0,
+      "discounts": 35000,
+      "deferred": 1100000,
+      "paid_count": 1,
+      "reserve_breach_days": 1,
+      "minimum_balance": 35000,
+      "closing_balance": 35000,
+      "funding_gap": 0,
+      "reserve_gap": 65000,
+      "execution_ms": 0.06790200001205449,
+      "points": [
+        {
+          "day": 1,
+          "net_before_suppliers": 0,
+          "supplier_payment": 665000,
+          "balance": 235000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 2,
+          "net_before_suppliers": 0,
+          "supplier_payment": 0,
+          "balance": 235000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 3,
+          "net_before_suppliers": -200000,
+          "supplier_payment": 0,
+          "balance": 35000,
+          "reserve_shortfall": 65000
+        }
+      ],
+      "schedule": [
+        {
+          "invoice_id": 1,
+          "reference": "A",
+          "supplier": "Supplier A",
+          "amount": 800000,
+          "due_day": 1,
+          "payment_day": null,
+          "payment": 0,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 1
+        },
+        {
+          "invoice_id": 2,
+          "reference": "B",
+          "supplier": "Supplier B",
+          "amount": 700000,
+          "due_day": 2,
+          "payment_day": 1,
+          "payment": 665000,
+          "penalty": 0,
+          "discount": 35000,
+          "priority": 5
+        },
+        {
+          "invoice_id": 3,
+          "reference": "C",
+          "supplier": "Supplier C",
+          "amount": 300000,
+          "due_day": 3,
+          "payment_day": null,
+          "payment": 0,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 3
+        }
+      ]
+    }
+  },
+  "mandatory_shortage": {
+    "opening": 100000,
+    "reserve": 100000,
+    "net": [
+      0,
+      0,
+      -200000
+    ],
+    "results": [
+      {
+        "algorithm": "FIFO",
+        "status": "INFEASIBLE",
+        "feasible": false,
+        "objective": null,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 1800000,
+        "paid_count": 0,
+        "reserve_breach_days": 1,
+        "minimum_balance": -100000,
+        "closing_balance": -100000,
+        "funding_gap": 100000,
+        "reserve_gap": 200000,
+        "execution_ms": 0.007852000010188931,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": -100000,
+            "reserve_shortfall": 200000
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "Greedy",
+        "status": "INFEASIBLE",
+        "feasible": false,
+        "objective": null,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 1800000,
+        "paid_count": 0,
+        "reserve_breach_days": 1,
+        "minimum_balance": -100000,
+        "closing_balance": -100000,
+        "funding_gap": 100000,
+        "reserve_gap": 200000,
+        "execution_ms": 0.006901000006109825,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": -100000,
+            "reserve_shortfall": 200000
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "CBC MILP",
+        "status": "INFEASIBLE",
+        "feasible": false,
+        "objective": null,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 1800000,
+        "paid_count": 0,
+        "reserve_breach_days": 1,
+        "minimum_balance": -100000,
+        "closing_balance": -100000,
+        "funding_gap": 100000,
+        "reserve_gap": 200000,
+        "execution_ms": 0.006960999996863393,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 0,
+            "balance": -100000,
+            "reserve_shortfall": 200000
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      }
+    ],
+    "enumeration_reference": null
+  },
+  "ample": {
+    "opening": 2500000,
+    "reserve": 100000,
+    "net": [
+      0,
+      200000,
+      -200000
+    ],
+    "results": [
+      {
+        "algorithm": "FIFO",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": -35000,
+        "penalties": 0,
+        "discounts": 35000,
+        "deferred": 0,
+        "paid_count": 3,
+        "reserve_breach_days": 0,
+        "minimum_balance": 735000,
+        "closing_balance": 735000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.013069999994286263,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 1465000,
+            "balance": 1035000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 200000,
+            "supplier_payment": 0,
+            "balance": 1235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 300000,
+            "balance": 735000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": 1,
+            "payment": 800000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": 1,
+            "payment": 665000,
+            "penalty": 0,
+            "discount": 35000,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": 3,
+            "payment": 300000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "Greedy",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": -35000,
+        "penalties": 0,
+        "discounts": 35000,
+        "deferred": 0,
+        "paid_count": 3,
+        "reserve_breach_days": 0,
+        "minimum_balance": 735000,
+        "closing_balance": 735000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.0123780000080842,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 1465000,
+            "balance": 1035000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 200000,
+            "supplier_payment": 0,
+            "balance": 1235000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": -200000,
+            "supplier_payment": 300000,
+            "balance": 735000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 800000,
+            "due_day": 1,
+            "payment_day": 1,
+            "payment": 800000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 700000,
+            "due_day": 2,
+            "payment_day": 1,
+            "payment": 665000,
+            "penalty": 0,
+            "discount": 35000,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 300000,
+            "due_day": 3,
+            "payment_day": 3,
+            "payment": 300000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 3
+          }
+        ]
+      },
+      {
+        "algorithm": "CBC MILP",
+        "status": "SOLVER_UNAVAILABLE",
+        "feasible": false,
+        "objective": null,
+        "execution_ms": 0.0730090000047312
+      }
+    ],
+    "enumeration_reference": {
+      "algorithm": "Enumeration reference (not CBC)",
+      "status": "EXACT_ENUMERATION",
+      "feasible": true,
+      "objective": -35000,
+      "penalties": 0,
+      "discounts": 35000,
+      "deferred": 0,
+      "paid_count": 3,
+      "reserve_breach_days": 0,
+      "minimum_balance": 735000,
+      "closing_balance": 735000,
+      "funding_gap": 0,
+      "reserve_gap": 0,
+      "execution_ms": 0.15727599998172082,
+      "points": [
+        {
+          "day": 1,
+          "net_before_suppliers": 0,
+          "supplier_payment": 1765000,
+          "balance": 735000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 2,
+          "net_before_suppliers": 200000,
+          "supplier_payment": 0,
+          "balance": 935000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 3,
+          "net_before_suppliers": -200000,
+          "supplier_payment": 0,
+          "balance": 735000,
+          "reserve_shortfall": 0
+        }
+      ],
+      "schedule": [
+        {
+          "invoice_id": 1,
+          "reference": "A",
+          "supplier": "Supplier A",
+          "amount": 800000,
+          "due_day": 1,
+          "payment_day": 1,
+          "payment": 800000,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 1
+        },
+        {
+          "invoice_id": 2,
+          "reference": "B",
+          "supplier": "Supplier B",
+          "amount": 700000,
+          "due_day": 2,
+          "payment_day": 1,
+          "payment": 665000,
+          "penalty": 0,
+          "discount": 35000,
+          "priority": 5
+        },
+        {
+          "invoice_id": 3,
+          "reference": "C",
+          "supplier": "Supplier C",
+          "amount": 300000,
+          "due_day": 3,
+          "payment_day": 1,
+          "payment": 300000,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 3
+        }
+      ]
+    }
+  },
+  "priority_tradeoff": {
+    "opening": 1000000,
+    "reserve": 100000,
+    "net": [
+      0,
+      0,
+      0
+    ],
+    "results": [
+      {
+        "algorithm": "FIFO",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1809000,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 900000,
+        "paid_count": 1,
+        "reserve_breach_days": 0,
+        "minimum_balance": 100000,
+        "closing_balance": 100000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.012608000020009058,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 900000,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 900000,
+            "due_day": 1,
+            "payment_day": 1,
+            "payment": 900000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 500000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 400000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          }
+        ]
+      },
+      {
+        "algorithm": "Greedy",
+        "status": "HEURISTIC",
+        "feasible": true,
+        "objective": 1809000,
+        "penalties": 0,
+        "discounts": 0,
+        "deferred": 900000,
+        "paid_count": 1,
+        "reserve_breach_days": 0,
+        "minimum_balance": 100000,
+        "closing_balance": 100000,
+        "funding_gap": 0,
+        "reserve_gap": 0,
+        "execution_ms": 0.011878000009346579,
+        "points": [
+          {
+            "day": 1,
+            "net_before_suppliers": 0,
+            "supplier_payment": 900000,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 2,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          },
+          {
+            "day": 3,
+            "net_before_suppliers": 0,
+            "supplier_payment": 0,
+            "balance": 100000,
+            "reserve_shortfall": 0
+          }
+        ],
+        "schedule": [
+          {
+            "invoice_id": 1,
+            "reference": "A",
+            "supplier": "Supplier A",
+            "amount": 900000,
+            "due_day": 1,
+            "payment_day": 1,
+            "payment": 900000,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 1
+          },
+          {
+            "invoice_id": 2,
+            "reference": "B",
+            "supplier": "Supplier B",
+            "amount": 500000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          },
+          {
+            "invoice_id": 3,
+            "reference": "C",
+            "supplier": "Supplier C",
+            "amount": 400000,
+            "due_day": 2,
+            "payment_day": null,
+            "payment": 0,
+            "penalty": 0,
+            "discount": 0,
+            "priority": 5
+          }
+        ]
+      },
+      {
+        "algorithm": "CBC MILP",
+        "status": "SOLVER_UNAVAILABLE",
+        "feasible": false,
+        "objective": null,
+        "execution_ms": 0.09317999999325366
+      }
+    ],
+    "enumeration_reference": {
+      "algorithm": "Enumeration reference (not CBC)",
+      "status": "EXACT_ENUMERATION",
+      "feasible": true,
+      "objective": 1080000,
+      "penalties": 0,
+      "discounts": 0,
+      "deferred": 900000,
+      "paid_count": 2,
+      "reserve_breach_days": 0,
+      "minimum_balance": 100000,
+      "closing_balance": 100000,
+      "funding_gap": 0,
+      "reserve_gap": 0,
+      "execution_ms": 0.0925279999819395,
+      "points": [
+        {
+          "day": 1,
+          "net_before_suppliers": 0,
+          "supplier_payment": 900000,
+          "balance": 100000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 2,
+          "net_before_suppliers": 0,
+          "supplier_payment": 0,
+          "balance": 100000,
+          "reserve_shortfall": 0
+        },
+        {
+          "day": 3,
+          "net_before_suppliers": 0,
+          "supplier_payment": 0,
+          "balance": 100000,
+          "reserve_shortfall": 0
+        }
+      ],
+      "schedule": [
+        {
+          "invoice_id": 1,
+          "reference": "A",
+          "supplier": "Supplier A",
+          "amount": 900000,
+          "due_day": 1,
+          "payment_day": null,
+          "payment": 0,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 1
+        },
+        {
+          "invoice_id": 2,
+          "reference": "B",
+          "supplier": "Supplier B",
+          "amount": 500000,
+          "due_day": 2,
+          "payment_day": 1,
+          "payment": 500000,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 5
+        },
+        {
+          "invoice_id": 3,
+          "reference": "C",
+          "supplier": "Supplier C",
+          "amount": 400000,
+          "due_day": 2,
+          "payment_day": 1,
+          "payment": 400000,
+          "penalty": 0,
+          "discount": 0,
+          "priority": 5
+        }
+      ]
+    }
+  }
+}

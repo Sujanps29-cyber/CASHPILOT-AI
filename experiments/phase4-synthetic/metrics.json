@@ -1,0 +1,362 @@
+{
+  "schema": "issue-time-v1",
+  "features": [
+    "log_amount_major",
+    "payment_terms_days",
+    "prior_invoice_count",
+    "prior_settled_count",
+    "prior_mean_delay_days",
+    "prior_late_fraction",
+    "log_prior_outstanding_major",
+    "relationship_days",
+    "issue_month_sin",
+    "issue_month_cos"
+  ],
+  "seed": 42,
+  "split": {
+    "validation_start": "2026-07-06",
+    "test_start": "2026-09-17",
+    "as_of": "2026-11-27",
+    "cohort_counts": [
+      755,
+      289,
+      260
+    ],
+    "settled_counts": [
+      541,
+      94,
+      88
+    ],
+    "excluded_counts": [
+      214,
+      195,
+      172
+    ]
+  },
+  "classification": {
+    "Logistic Regression": {
+      "validation": {
+        "accuracy": 0.5212765957446809,
+        "precision": 1.0,
+        "recall": 0.0425531914893617,
+        "f1": 0.08163265306122448,
+        "roc_auc": 0.8442734268899955,
+        "brier": 0.3456575860765834,
+        "confusion_matrix": [
+          [
+            47,
+            0
+          ],
+          [
+            45,
+            2
+          ]
+        ]
+      },
+      "test": {
+        "accuracy": 0.5227272727272727,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.7841614906832298,
+        "brier": 0.41630106863512933,
+        "confusion_matrix": [
+          [
+            46,
+            0
+          ],
+          [
+            42,
+            0
+          ]
+        ]
+      }
+    },
+    "Random Forest": {
+      "validation": {
+        "accuracy": 0.5,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.7772747849705749,
+        "brier": 0.2970446236624367,
+        "confusion_matrix": [
+          [
+            47,
+            0
+          ],
+          [
+            47,
+            0
+          ]
+        ]
+      },
+      "test": {
+        "accuracy": 0.5454545454545454,
+        "precision": 1.0,
+        "recall": 0.047619047619047616,
+        "f1": 0.09090909090909091,
+        "roc_auc": 0.7256728778467909,
+        "brier": 0.2633119556936188,
+        "confusion_matrix": [
+          [
+            46,
+            0
+          ],
+          [
+            40,
+            2
+          ]
+        ]
+      }
+    },
+    "XGBoost": {
+      "validation": {
+        "accuracy": 0.5425531914893617,
+        "precision": 0.8333333333333334,
+        "recall": 0.10638297872340426,
+        "f1": 0.18867924528301888,
+        "roc_auc": 0.7258940697148031,
+        "brier": 0.31154972314834595,
+        "confusion_matrix": [
+          [
+            46,
+            1
+          ],
+          [
+            42,
+            5
+          ]
+        ]
+      },
+      "test": {
+        "accuracy": 0.5681818181818182,
+        "precision": 0.8333333333333334,
+        "recall": 0.11904761904761904,
+        "f1": 0.20833333333333334,
+        "roc_auc": 0.6537267080745341,
+        "brier": 0.3037971258163452,
+        "confusion_matrix": [
+          [
+            45,
+            1
+          ],
+          [
+            37,
+            5
+          ]
+        ]
+      }
+    }
+  },
+  "regression": {
+    "Linear Regression": {
+      "validation": {
+        "mae": 16.459890065667974,
+        "rmse": 18.888484773917202,
+        "median_ae": 14.307248234840298
+      },
+      "test": {
+        "mae": 30.75626109058252,
+        "rmse": 33.10496198403033,
+        "median_ae": 30.88156845022953
+      }
+    },
+    "Random Forest": {
+      "validation": {
+        "mae": 12.235982918614006,
+        "rmse": 14.376071015770552,
+        "median_ae": 11.38765448223517
+      },
+      "test": {
+        "mae": 12.66483686941069,
+        "rmse": 15.27572500956038,
+        "median_ae": 11.825069397922341
+      }
+    },
+    "XGBoost": {
+      "validation": {
+        "mae": 12.172622478547249,
+        "rmse": 14.572704257529198,
+        "median_ae": 11.633843898773193
+      },
+      "test": {
+        "mae": 12.423347672278231,
+        "rmse": 15.268904031422245,
+        "median_ae": 11.529931545257568
+      }
+    }
+  },
+  "selected_classifier": "XGBoost",
+  "selected_regressor": "XGBoost",
+  "selected_calibrated_test": {
+    "accuracy": 0.5909090909090909,
+    "precision": 0.56,
+    "recall": 0.6666666666666666,
+    "f1": 0.6086956521739131,
+    "roc_auc": 0.6537267080745341,
+    "brier": 0.2365238917704999,
+    "confusion_matrix": [
+      [
+        24,
+        22
+      ],
+      [
+        14,
+        28
+      ]
+    ]
+  },
+  "selected_regression_test": {
+    "mae": 12.423347672278231,
+    "rmse": 15.268904031422245,
+    "median_ae": 11.529931545257568
+  },
+  "interval_coverage": 0.7386363636363636,
+  "residual_bounds": [
+    -12.003930401802062,
+    21.814703977108003
+  ],
+  "data_hash": "c8a8c3228ee2c56505ab711e9474ad32e13d213c8e13c9920af283285c9e3163",
+  "trained_at": "2026-11-28T11:35:59.021101+00:00",
+  "versions": {
+    "sklearn": "1.8.0",
+    "xgboost": "3.1.3",
+    "numpy": "2.3.5",
+    "shap": "0.50.0",
+    "joblib": "1.5.3"
+  },
+  "baselines": {
+    "always_majority_class": {
+      "accuracy": 0.4772727272727273,
+      "precision": 0.4772727272727273,
+      "recall": 1.0,
+      "f1": 0.6461538461538462,
+      "roc_auc": 0.5,
+      "brier": 0.5227272727272727,
+      "confusion_matrix": [
+        [
+          0,
+          46
+        ],
+        [
+          0,
+          42
+        ]
+      ]
+    },
+    "due_date_regression": {
+      "mae": 12.409090909090908,
+      "rmse": 15.225576567676569,
+      "median_ae": 11.0
+    }
+  },
+  "calibration_bins": [
+    {
+      "count": 4,
+      "mean_probability": 0.1662499274644528,
+      "observed_fraction": 0.25
+    },
+    {
+      "count": 21,
+      "mean_probability": 0.3282919455755656,
+      "observed_fraction": 0.2857142857142857
+    },
+    {
+      "count": 30,
+      "mean_probability": 0.508278701278385,
+      "observed_fraction": 0.5333333333333333
+    },
+    {
+      "count": 24,
+      "mean_probability": 0.6779329052593507,
+      "observed_fraction": 0.5
+    },
+    {
+      "count": 9,
+      "mean_probability": 0.8562395174479646,
+      "observed_fraction": 0.7777777777777778
+    }
+  ],
+  "global_shap": {
+    "scale": "raw log-odds (before calibration)",
+    "sample_count": 88,
+    "features": [
+      {
+        "feature": "relationship_days",
+        "mean_abs_shap": 1.8833568096160889
+      },
+      {
+        "feature": "prior_invoice_count",
+        "mean_abs_shap": 0.39945727586746216
+      },
+      {
+        "feature": "prior_mean_delay_days",
+        "mean_abs_shap": 0.3894028663635254
+      },
+      {
+        "feature": "payment_terms_days",
+        "mean_abs_shap": 0.3491949737071991
+      },
+      {
+        "feature": "log_amount_major",
+        "mean_abs_shap": 0.27965348958969116
+      },
+      {
+        "feature": "issue_month_cos",
+        "mean_abs_shap": 0.17767611145973206
+      },
+      {
+        "feature": "log_prior_outstanding_major",
+        "mean_abs_shap": 0.17625021934509277
+      },
+      {
+        "feature": "prior_late_fraction",
+        "mean_abs_shap": 0.06510353833436966
+      },
+      {
+        "feature": "prior_settled_count",
+        "mean_abs_shap": 0.046607889235019684
+      },
+      {
+        "feature": "issue_month_sin",
+        "mean_abs_shap": 0.0205109603703022
+      }
+    ]
+  },
+  "dataset_label": "Synthetic demo",
+  "open_predictions": 294,
+  "first_prediction_example": {
+    "invoice_id": 1315,
+    "reference": "SYN-I1314",
+    "customer": "Synthetic customer 15",
+    "due_date": "2026-06-23",
+    "outstanding": 2441891,
+    "issue_time_probability": 0.4236340615873743,
+    "late_probability": 1.0,
+    "observed_overdue": true,
+    "predicted_delay_days": -7.837037086486816,
+    "expected_date": "2026-11-27",
+    "window_start": "2026-11-27",
+    "window_end": "2026-11-27",
+    "date_clamped": true,
+    "prior_settled": 8,
+    "priority_score": 9767564.0
+  },
+  "example_shap": {
+    "scale": "raw log-odds (before calibration)",
+    "base": 0.7444249391555786,
+    "contributions": {
+      "log_amount_major": -0.03886956349015236,
+      "payment_terms_days": -0.4826505184173584,
+      "prior_invoice_count": -0.0715922936797142,
+      "prior_settled_count": -0.06597635895013809,
+      "prior_mean_delay_days": -0.7890987992286682,
+      "prior_late_fraction": -0.1960163563489914,
+      "log_prior_outstanding_major": -0.15578584372997284,
+      "relationship_days": -0.6765790581703186,
+      "issue_month_sin": -0.0799795389175415,
+      "issue_month_cos": -0.30196383595466614
+    }
+  }
+}

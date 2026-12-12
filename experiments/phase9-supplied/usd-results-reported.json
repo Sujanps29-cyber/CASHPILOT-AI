@@ -1,0 +1,92 @@
+{
+  "measurement_source": "User-reported local execution of Phase 9 supplied-data benchmark; not rerun in this sandbox; no new development gate is inferred.",
+  "dataset": {
+    "sha256": "3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88",
+    "currency": "USD",
+    "raw_rows": 50000,
+    "exact_duplicates": 1161,
+    "currency_rows_after_dedup": 45011,
+    "invalid_rows": 127,
+    "usable_rows": 44884,
+    "settled": 35932,
+    "unsettled": 8952,
+    "customers": 1248,
+    "issue_min": "2018-12-30",
+    "issue_max": "2020-05-22",
+    "source": "User-supplied invoice export; origin and license unverified",
+    "assumptions": "posting_date as issue date; clear_date as full settlement; total_open_amount as original invoice amount (unverified); no currency conversion"
+  },
+  "counts": [
+    20599,
+    5278,
+    3908,
+    1621
+  ],
+  "test": {
+    "accuracy": 0.649599012954966,
+    "precision": 0.505656108597285,
+    "recall": 0.773356401384083,
+    "f1": 0.6114911080711354,
+    "roc_auc": 0.7693463093883427,
+    "brier": 0.18398856795273805,
+    "confusion_matrix": [
+      [
+        606,
+        437
+      ],
+      [
+        131,
+        447
+      ]
+    ]
+  },
+  "regression_test": {
+    "mae": 3.51447433489316,
+    "rmse": 8.369767429320836,
+    "median_ae": 1.3333037945453525
+  },
+  "baseline_classifier": {
+    "accuracy": 0.6434299814929056,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "roc_auc": 0.5,
+    "brier": 0.23019626547757463,
+    "confusion_matrix": [
+      [
+        1043,
+        0
+      ],
+      [
+        578,
+        0
+      ]
+    ]
+  },
+  "baseline_regression": {
+    "mae": 4.9401603948180135,
+    "rmse": 11.17556601500373,
+    "median_ae": 2.0
+  },
+  "historical_delay_baseline": {
+    "mae": 4.099285827412799,
+    "rmse": 10.002292336539034,
+    "median_ae": 1.6282722513089005
+  },
+  "selected_classifier": {
+    "name": "XGBoost",
+    "params": {
+      "max_depth": 4
+    },
+    "ablation": true,
+    "validation_auc": 0.7881227801648331,
+    "validation_brier": 0.17064058780670166
+  },
+  "selected_regressor": {
+    "name": "Random Forest",
+    "params": {
+      "min_samples_leaf": 15
+    },
+    "validation_mae": 2.2484947909920048
+  }
+}

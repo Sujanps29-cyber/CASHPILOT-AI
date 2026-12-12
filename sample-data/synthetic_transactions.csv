@@ -1,0 +1,25 @@
+reference,direction,amount,day,category
+SYN-42-0-E,outflow,113810,2026-11-14,Synthetic operating expense
+SYN-42-1-E,outflow,44592,2026-11-15,Synthetic operating expense
+SYN-42-2-R,inflow,126225,2026-11-16,Synthetic operating revenue
+SYN-42-2-E,outflow,66048,2026-11-16,Synthetic operating expense
+SYN-42-3-R,inflow,356787,2026-11-17,Synthetic operating revenue
+SYN-42-3-E,outflow,59256,2026-11-17,Synthetic operating expense
+SYN-42-4-R,inflow,246316,2026-11-18,Synthetic operating revenue
+SYN-42-4-E,outflow,43434,2026-11-18,Synthetic operating expense
+SYN-42-5-R,inflow,671858,2026-11-19,Synthetic operating revenue
+SYN-42-5-E,outflow,41395,2026-11-19,Synthetic operating expense
+SYN-42-6-R,inflow,542417,2026-11-20,Synthetic operating revenue
+SYN-42-6-E,outflow,34165,2026-11-20,Synthetic operating expense
+SYN-42-7-E,outflow,33905,2026-11-21,Synthetic operating expense
+SYN-42-8-E,outflow,42280,2026-11-22,Synthetic operating expense
+SYN-42-9-R,inflow,329258,2026-11-23,Synthetic operating revenue
+SYN-42-9-E,outflow,60495,2026-11-23,Synthetic operating expense
+SYN-42-10-R,inflow,629903,2026-11-24,Synthetic operating revenue
+SYN-42-10-E,outflow,108907,2026-11-24,Synthetic operating expense
+SYN-42-11-R,inflow,127824,2026-11-25,Synthetic operating revenue
+SYN-42-11-E,outflow,103563,2026-11-25,Synthetic operating expense
+SYN-42-12-R,inflow,308496,2026-11-26,Synthetic operating revenue
+SYN-42-12-E,outflow,115181,2026-11-26,Synthetic operating expense
+SYN-42-13-R,inflow,671412,2026-11-27,Synthetic operating revenue
+SYN-42-13-E,outflow,84987,2026-11-27,Synthetic operating expense

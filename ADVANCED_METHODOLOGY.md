@@ -1,0 +1,13 @@
+# Phase 8 — Advanced analytics methodology
+
+## Customer segmentation
+Uses current business customer invoices issued by the report date and recorded payments through that date. Customers with no invoices are excluded and counted. Five features: invoice count, total billed (both log1p transformed), outstanding/billed, overdue/billed, and outstanding-amount-weighted days past due. StandardScaler precedes KMeans (seed 42, 20 restarts). Candidate k=1..8 capped at distinct feature vectors and sample count. Inertia is the elbow diagnostic, while highest valid silhouette selects k (smaller k wins exact ties); silhouette undefined for one cluster or one cluster per customer. For over 2000 customers silhouette uses a seeded sample. Clusters ordered by average overdue ratio, not creditworthiness. Clusters are descriptive and may change when data changes.
+
+## Isolation Forest
+Historical transaction features are log1p amount, inflow indicator, weekday (ordinal), and linked invoice indicator. 150 trees, seed 42, contamination 1–20%, minimum 20 records and at least two distinct feature rows. Negative decision scores flag unusual observations for review. Contamination is a tuning assumption, not a fraud rate; tied scores may result in fewer flags. This is an in-sample screening tool, not a validated fraud detector. Category is displayed for review but not encoded as a feature. No automatic deletion, blocking or posting.
+
+## Report and alerts
+Business-scoped GET /api/v1/business/{business_id}/advanced?contamination=0.05. Uses actual ledger balances and invoice outstanding amounts in minor units; no forecast mixing. Alerts reflect reserve shortfalls, overdue receivables/payables, model flags and insufficient clustering data. Generated on demand, not scheduled, no external messages. Print via browser (Save as PDF) and JSON export. The report does not mutate financial records. No new table or migration.
+
+## Reproducible academic evaluation
+From backend: `python -m scripts.evaluate_advanced`. Docker: `docker compose exec api python -m scripts.evaluate_advanced`. Seed 42, 60 customers with three intentionally separated synthetic profiles, 200 synthetic transactions with 10 deliberately extreme injected anomalies. Recorded output under experiments/phase8-controlled/results.json. Adjusted Rand index compares cluster assignments with synthetic group labels; precision, recall and F1 compare flagged IDs with injection labels. In-sample, deliberately easy controlled demonstration, not evidence of generalization. Future work: held-out temporal evaluation, realistic anomaly injection and public real settlement data.

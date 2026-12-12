@@ -1,0 +1,49 @@
+{
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "scope": "In-process CPU wall clock, isolated synthetic fixture, not HTTP latency, PostgreSQL or concurrency",
+  "invoice_count": 2000,
+  "entry_count": 2106,
+  "results": {
+    "prepare": {
+      "runs_ms": [
+        49.99,
+        42.79,
+        43.03
+      ],
+      "median_ms": 43.03
+    },
+    "tuned_training": {
+      "runs_ms": [
+        746.89,
+        869.74,
+        821.26
+      ],
+      "median_ms": 821.26
+    },
+    "prediction": {
+      "runs_ms": [
+        180.12,
+        209.66,
+        198.93
+      ],
+      "median_ms": 198.93
+    },
+    "advanced_report": {
+      "runs_ms": [
+        314.67,
+        260.3,
+        260.63
+      ],
+      "median_ms": 260.63
+    },
+    "forecast_and_health": {
+      "runs_ms": [
+        1472.5,
+        1335.15,
+        1471.44
+      ],
+      "median_ms": 1471.44
+    }
+  }
+}

@@ -1,0 +1,324 @@
+{
+  "seed": 42,
+  "versions": {
+    "sklearn": "1.8.0",
+    "xgboost": "3.1.3",
+    "numpy": "2.3.5",
+    "shap": "0.50.0",
+    "joblib": "1.5.3"
+  },
+  "data_hash": "6656b7fb12a79ee31f421f50fd9c5cc5f318864d3e0694510ab4051bfa9246e7",
+  "as_of": "2020-05-19",
+  "cutoffs": [
+    "2019-09-02",
+    "2019-11-15",
+    "2020-02-04"
+  ],
+  "counts": [
+    1738,
+    452,
+    335,
+    149
+  ],
+  "excluded": 1144,
+  "classification_candidates": [
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 0.1
+      },
+      "ablation": false,
+      "validation_auc": 0.8350253197974417,
+      "validation_brier": 0.15905798358194542
+    },
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 1
+      },
+      "ablation": false,
+      "validation_auc": 0.828641370869033,
+      "validation_brier": 0.15373816534369733
+    },
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 10
+      },
+      "ablation": false,
+      "validation_auc": 0.8239614083087337,
+      "validation_brier": 0.15261579995532581
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 5
+      },
+      "ablation": false,
+      "validation_auc": 0.8444092447260421,
+      "validation_brier": 0.14688628871208348
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 15
+      },
+      "ablation": false,
+      "validation_auc": 0.8541171670626635,
+      "validation_brier": 0.14028187581497856
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 2
+      },
+      "ablation": false,
+      "validation_auc": 0.8654090767273862,
+      "validation_brier": 0.1360137164592743
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 4
+      },
+      "ablation": false,
+      "validation_auc": 0.8602131182950536,
+      "validation_brier": 0.1383461356163025
+    },
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 0.1
+      },
+      "ablation": true,
+      "validation_auc": 0.8286173710610315,
+      "validation_brier": 0.1887813214689979
+    },
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 1
+      },
+      "ablation": true,
+      "validation_auc": 0.8325533395732834,
+      "validation_brier": 0.18308305008307807
+    },
+    {
+      "name": "Logistic Regression",
+      "params": {
+        "C": 10
+      },
+      "ablation": true,
+      "validation_auc": 0.8244894040847673,
+      "validation_brier": 0.17819294095046243
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 5
+      },
+      "ablation": true,
+      "validation_auc": 0.8561451508387934,
+      "validation_brier": 0.138090988322781
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 15
+      },
+      "ablation": true,
+      "validation_auc": 0.8605971152230782,
+      "validation_brier": 0.13689676820384297
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 2
+      },
+      "ablation": true,
+      "validation_auc": 0.8697530419756643,
+      "validation_brier": 0.13469307124614716
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 4
+      },
+      "ablation": true,
+      "validation_auc": 0.862829097367221,
+      "validation_brier": 0.1345227062702179
+    }
+  ],
+  "regression_candidates": [
+    {
+      "name": "Ridge",
+      "params": {
+        "alpha": 1
+      },
+      "validation_mae": 4.0301834133076815
+    },
+    {
+      "name": "Ridge",
+      "params": {
+        "alpha": 10
+      },
+      "validation_mae": 3.9668464032241406
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 5
+      },
+      "validation_mae": 2.8380402004727174
+    },
+    {
+      "name": "Random Forest",
+      "params": {
+        "min_samples_leaf": 15
+      },
+      "validation_mae": 2.8300311762015453
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 2
+      },
+      "validation_mae": 3.1450921955098092
+    },
+    {
+      "name": "XGBoost",
+      "params": {
+        "max_depth": 4
+      },
+      "validation_mae": 2.9300719712555936
+    }
+  ],
+  "selected_classifier": {
+    "name": "XGBoost",
+    "params": {
+      "max_depth": 2
+    },
+    "ablation": true,
+    "validation_auc": 0.8697530419756643,
+    "validation_brier": 0.13469307124614716
+  },
+  "selected_regressor": {
+    "name": "Random Forest",
+    "params": {
+      "min_samples_leaf": 15
+    },
+    "validation_mae": 2.8300311762015453
+  },
+  "calibration_mode": "disjoint chronological calibration and threshold cohorts",
+  "threshold": 0.625,
+  "test": {
+    "accuracy": 0.785234899328859,
+    "precision": 0.9659090909090909,
+    "recall": 0.7456140350877193,
+    "f1": 0.8415841584158416,
+    "roc_auc": 0.9256892230576441,
+    "brier": 0.11441838382747976,
+    "confusion_matrix": [
+      [
+        32,
+        3
+      ],
+      [
+        29,
+        85
+      ]
+    ]
+  },
+  "uncalibrated_test": {
+    "accuracy": 0.87248322147651,
+    "precision": 0.9439252336448598,
+    "recall": 0.8859649122807017,
+    "f1": 0.9140271493212669,
+    "roc_auc": 0.9256892230576441,
+    "brier": 0.10758724063634872,
+    "confusion_matrix": [
+      [
+        29,
+        6
+      ],
+      [
+        13,
+        101
+      ]
+    ]
+  },
+  "baseline_classifier": {
+    "accuracy": 0.7651006711409396,
+    "precision": 0.7651006711409396,
+    "recall": 1.0,
+    "f1": 0.8669201520912547,
+    "roc_auc": 0.5,
+    "brier": 0.17982587810133985,
+    "confusion_matrix": [
+      [
+        0,
+        35
+      ],
+      [
+        0,
+        114
+      ]
+    ]
+  },
+  "regression_test": {
+    "mae": 4.266290798394731,
+    "rmse": 7.915090688567476,
+    "median_ae": 2.403519784912568
+  },
+  "baseline_regression": {
+    "mae": 7.147651006711409,
+    "rmse": 13.192177873534751,
+    "median_ae": 4.0
+  },
+  "historical_delay_baseline": {
+    "mae": 3.683830998301292,
+    "rmse": 6.951825164827826,
+    "median_ae": 2.582089552238806
+  },
+  "walk_forward": [
+    {
+      "start": "2019-06-25",
+      "end": "2019-09-11",
+      "train": 1218,
+      "test": 451,
+      "auc": 0.8012528793752457
+    },
+    {
+      "start": "2019-09-11",
+      "end": "2019-11-29",
+      "train": 1822,
+      "test": 501,
+      "auc": 0.8343850950341822
+    },
+    {
+      "start": "2019-11-29",
+      "end": "2020-02-04",
+      "train": 2462,
+      "test": 217,
+      "auc": 0.7630924906799219
+    }
+  ],
+  "limitations": "Settled-only evaluation; censored invoices excluded. No automatic model promotion; final test is diagnostic, not a tuning input.",
+  "dataset": {
+    "source": "User-supplied invoice export; origin and license unverified",
+    "sha256": "3409441a8ecc48438a0fd42421ce3230d95305f7afcefb732bf232a948b6cf88",
+    "raw_rows": 50000,
+    "exact_duplicates": 1161,
+    "currency": "CAD",
+    "currency_rows_after_dedup": 3828,
+    "invalid_rows": 10,
+    "usable_rows": 3818,
+    "settled": 3116,
+    "unsettled": 702,
+    "customers": 176,
+    "issue_min": "2018-12-30",
+    "issue_max": "2020-05-19",
+    "assumptions": "posting_date as issue date; clear_date as full settlement; total_open_amount as original invoice amount (unverified); no currency conversion"
+  },
+  "runtime_seconds": 2.139
+}

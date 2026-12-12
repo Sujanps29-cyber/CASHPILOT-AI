@@ -1,0 +1,101 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.secret
+secrets/
+
+# Python & virtual environments
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.eggs/
+.cache/
+.tox/
+
+# Frontend & build caches
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Datasets with unverified redistribution permissions
+/datasets/*
+!/datasets/README.md
+dataset_project.csv
+ibm_accounts_receivable.csv
+b2b_invoice_payment.csv
+WA_Fn-UseC_-Accounts-Receivable.csv
+*.parquet
+*.feather
+*.zip
+*.tar.gz
+
+# Large trained ML model artifacts
+*.pkl
+*.pickle
+*.joblib
+*.onnx
+*.pt
+*.pth
+*.h5
+*.hdf5
+*.bin
+*.safetensors
+*.model
+*.cbm
+*.xgb
+*.lgb
+models/
+artifacts/
+
+# Database and backups
+backups/
+*.dump
+*.sql
+*.sql.gz
+*.sql.bz2
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+# Confidential financial records & user exports
+exports/
+analysis-output/
+*_export.json
+*_export.csv
+*confidential*
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+tmp/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

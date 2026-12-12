@@ -1,0 +1,67 @@
+{
+  "source": "/tmp/cashpilot-eda/snapshot.json",
+  "range": [
+    "2025-11-28",
+    "2026-11-27"
+  ],
+  "currency": "INR",
+  "monetary_unit": "minor units",
+  "quality": {
+    "transaction_count": 2106,
+    "historical_transaction_count": 2106,
+    "active_days": 358,
+    "settled_receivables": 1010,
+    "invoice_counts": {
+      "invoices": 2000,
+      "settled": 1534,
+      "open": 466,
+      "partial": 57,
+      "overdue": 263
+    },
+    "issue_count": 0,
+    "issues": [],
+    "history_days": 365,
+    "reconciled": true
+  },
+  "transaction_stats": {
+    "count": 2106,
+    "mean": 981736.37,
+    "median": 848305.5,
+    "stddev": 741507.96,
+    "q1": 327217.0,
+    "q3": 1510346.5,
+    "upper_outlier_threshold": 3285040.75,
+    "large_outliers": 12
+  },
+  "customer_missing_values": {
+    "average_delay_days": 0,
+    "on_time_pct": 0
+  },
+  "daily_pearson_correlations": {
+    "inflow": {
+      "inflow": 1.0,
+      "outflow": 0.12978777561092347,
+      "net": 0.7429633379053895,
+      "balance": 0.32683002297143804
+    },
+    "outflow": {
+      "inflow": 0.12978777561092347,
+      "outflow": 1.0,
+      "net": -0.5672432072536162,
+      "balance": 0.2156997667044216
+    },
+    "net": {
+      "inflow": 0.7429633379053895,
+      "outflow": -0.5672432072536162,
+      "net": 1.0,
+      "balance": 0.12585066261552227
+    },
+    "balance": {
+      "inflow": 0.32683002297143804,
+      "outflow": 0.2156997667044216,
+      "net": 0.12585066261552227,
+      "balance": 1.0
+    }
+  },
+  "limitations": "Aggregate snapshot, not raw invoice-level data. Correlations are descriptive, not causal; net and balance are mechanically related to flows. Data provenance is not independently verified."
+}
