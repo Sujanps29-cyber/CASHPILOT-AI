@@ -19,3 +19,17 @@ def test_unauthenticated():
     try: assert client.get('/api/v1/auth/me').status_code==401
     finally: app.dependency_overrides.clear()
 def test_openapi(): assert '/api/v1/business' in client.get('/openapi.json').json()['paths']
+def test_database_url_normalization(monkeypatch):
+    from app.shared import database_url
+    monkeypatch.delenv('POSTGRES_PASSWORD', raising=False)
+    monkeypatch.setenv('DATABASE_URL', 'postgres://u:p@host:5432/db')
+    assert database_url() == 'postgresql+psycopg://u:p@host:5432/db'
+    monkeypatch.setenv('DATABASE_URL', 'postgresql://u:p@host:5432/db')
+    assert database_url() == 'postgresql+psycopg://u:p@host:5432/db'
+    monkeypatch.setenv('DATABASE_URL', 'sqlite:///test.db')
+    with pytest.raises(RuntimeError):
+        database_url()
+def test_render_external_origin_allowed(monkeypatch):
+    monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://cashpilot-ai.onrender.com')
+    assert client.post('/api/v1/auth/login', headers={'Origin': 'https://cashpilot-ai.onrender.com'}, json={}).status_code != 403
+    assert client.post('/api/v1/auth/login', headers={'Origin': 'https://untrusted.example'}, json={}).status_code == 403

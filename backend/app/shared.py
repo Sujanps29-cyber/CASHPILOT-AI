@@ -45,6 +45,10 @@ def database_url():
         from sqlalchemy import URL
         return URL.create('postgresql+psycopg',username='cashpilot',password=os.environ['POSTGRES_PASSWORD'],host='db',port=5432,database='cashpilot')
     url=os.environ['DATABASE_URL']
+    if url.startswith('postgres://'):
+        url='postgresql+psycopg://'+url[len('postgres://'):]
+    elif url.startswith('postgresql://'):
+        url='postgresql+psycopg://'+url[len('postgresql://'):]
     if not url.startswith('postgresql+psycopg://'): raise RuntimeError('PostgreSQL via psycopg required')
     return url
 
@@ -60,7 +64,8 @@ def token_for(user,session,response):
     token=secrets.token_urlsafe(32)
     session.add(LoginSession(token_hash=digest(token),user_id=user.id,expires=datetime.now(timezone.utc)+timedelta(hours=12)))
     session.commit()
-    response.set_cookie('cashpilot_session',token,httponly=True,secure=os.getenv('COOKIE_SECURE','false').lower()=='true',samesite='strict',max_age=43200,path='/api/v1')
+    secure_cookie=os.getenv('COOKIE_SECURE','true' if os.getenv('RENDER')=='true' else 'false').lower()=='true'
+    response.set_cookie('cashpilot_session',token,httponly=True,secure=secure_cookie,samesite='strict',max_age=43200,path='/api/v1')
     return {'id':user.id,'email':user.email}
 def current(request:Request,session:D):
     token=request.cookies.get('cashpilot_session')

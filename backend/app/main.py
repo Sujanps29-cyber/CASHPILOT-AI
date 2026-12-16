@@ -1,8 +1,10 @@
 import os, re, hashlib, secrets
+from pathlib import Path
 from datetime import datetime, timedelta, timezone, date
 from typing import Annotated, Literal
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import create_engine, String, BigInteger, Date, DateTime, ForeignKey, UniqueConstraint, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
@@ -11,9 +13,20 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 
 from .shared import Base, User, LoginSession, Business, Member, database_url, db, D, U, digest, token_for, current
+def allowed_origins() -> list[str]:
+    origins = [
+        o.strip().rstrip('/')
+        for o in os.getenv('FRONTEND_ORIGIN', 'http://localhost:5173').split(',')
+        if o.strip()
+    ]
+    render_url = os.getenv('RENDER_EXTERNAL_URL', '').strip().rstrip('/')
+    if render_url and render_url not in origins:
+        origins.append(render_url)
+    return origins
+
 ph=PasswordHasher()
 app=FastAPI(title='CashPilot AI',version='0.1.0')
-app.add_middleware(CORSMiddleware,allow_origins=[os.getenv('FRONTEND_ORIGIN','http://localhost:5173')],allow_credentials=True,allow_methods=['GET','POST','PATCH','DELETE'],allow_headers=['Content-Type','Authorization'])
+app.add_middleware(CORSMiddleware,allow_origins=allowed_origins(),allow_credentials=True,allow_methods=['GET','POST','PATCH','DELETE'],allow_headers=['Content-Type','Authorization'])
 class Credentials(BaseModel):
     email: str=Field(max_length=254)
     password: str=Field(min_length=12,max_length=128)
@@ -40,7 +53,8 @@ class BusinessInput(BaseModel):
 
 @app.middleware('http')
 async def origin_guard(request,call_next):
-    if request.method in ('POST','PATCH','DELETE') and request.headers.get('origin') not in (None,os.getenv('FRONTEND_ORIGIN','http://localhost:5173')):
+    origin=request.headers.get('origin')
+    if request.method in ('POST','PATCH','DELETE') and origin not in (None, *allowed_origins()):
         from fastapi.responses import JSONResponse
         return JSONResponse({'detail':'Origin not allowed'},status_code=403)
     return await call_next(request)
@@ -108,3 +122,18 @@ app.include_router(review_router)
 
 from .experiments import router as experiments_router
 app.include_router(experiments_router)
+
+def _resolve_static_dir() -> Path | None:
+    candidates = [
+        Path(os.getenv('STATIC_DIR')) if os.getenv('STATIC_DIR') else None,
+        Path('/app/static'),
+        Path(__file__).resolve().parents[2] / 'frontend' / 'dist',
+    ]
+    for candidate in candidates:
+        if candidate and candidate.is_dir() and (candidate / 'index.html').is_file():
+            return candidate
+    return None
+
+_static_dir = _resolve_static_dir()
+if _static_dir is not None:
+    app.mount('/', StaticFiles(directory=str(_static_dir), html=True), name='frontend')
