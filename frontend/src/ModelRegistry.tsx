@@ -174,7 +174,7 @@ export default function ModelRegistry({ business, request }: Props) {
   return (
     <Card
       title="Model registry and external dataset evaluation"
-      subtitle={`Business ${business.id} · ${business.currency}. Stage external candidates via the local administrator CLI; only compatible models passing the development baseline gate can be activated.`}
+      subtitle={`Business ${business.id} · ${business.currency}. Train business-history or benchmark research candidates below; only compatible models passing validation checks can be activated.`}
         actions={
         <div className="controls-row">
           <button type="button" disabled={busy} onClick={() => void refresh()}>
@@ -248,7 +248,7 @@ export default function ModelRegistry({ business, request }: Props) {
               <EmptyState
                 icon={<IconMaintenance size={18} />}
                 title="No models stored for this business"
-                description="Train a model in AI Predictions or stage an external candidate using the CLI."
+                description="Train a model above or in Payment Predictions to evaluate and activate a version."
               />
             ) : (
               data.versions.map((v) => {

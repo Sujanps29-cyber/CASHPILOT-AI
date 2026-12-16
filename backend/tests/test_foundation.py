@@ -31,5 +31,9 @@ def test_database_url_normalization(monkeypatch):
         database_url()
 def test_render_external_origin_allowed(monkeypatch):
     monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://cashpilot-ai.onrender.com')
-    assert client.post('/api/v1/auth/login', headers={'Origin': 'https://cashpilot-ai.onrender.com'}, json={}).status_code != 403
-    assert client.post('/api/v1/auth/login', headers={'Origin': 'https://untrusted.example'}, json={}).status_code == 403
+    app.dependency_overrides[db] = lambda: None
+    try:
+        assert client.post('/api/v1/auth/login', headers={'Origin': 'https://cashpilot-ai.onrender.com'}, json={}).status_code == 422
+        assert client.post('/api/v1/auth/login', headers={'Origin': 'https://untrusted.example'}, json={}).status_code == 403
+    finally:
+        app.dependency_overrides.clear()

@@ -1,3 +1,15 @@
+const CURRENCY_LOCALE: Record<string, string> = {
+  INR: 'en-IN',
+  USD: 'en-US',
+  EUR: 'en-IE',
+  GBP: 'en-GB',
+  CAD: 'en-CA',
+};
+
+export function localeForCurrency(currency?: string): string {
+  return (currency && CURRENCY_LOCALE[currency.toUpperCase()]) || 'en-US';
+}
+
 export function formatMoney(
   minorAmount: number | null | undefined,
   currency: string,
@@ -6,15 +18,15 @@ export function formatMoney(
   if (minorAmount === null || minorAmount === undefined || Number.isNaN(minorAmount)) {
     return '—';
   }
-  return new Intl.NumberFormat('en-IN', {
+  return new Intl.NumberFormat(localeForCurrency(currency), {
     style: 'currency',
     currency,
     maximumFractionDigits,
   }).format(minorAmount / 100);
 }
 
-export function formatCompactNumber(minorAmount: number): string {
-  return (minorAmount / 100).toLocaleString('en-IN', {
+export function formatCompactNumber(minorAmount: number, currency?: string): string {
+  return (minorAmount / 100).toLocaleString(localeForCurrency(currency), {
     notation: 'compact',
     maximumFractionDigits: 1,
   });

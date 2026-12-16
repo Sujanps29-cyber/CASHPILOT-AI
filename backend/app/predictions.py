@@ -1,11 +1,13 @@
 """Business-scoped training and inference; only server-generated model bytes are deserialized."""
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 import io, math
+from threading import Lock
 import joblib
 import numpy as np
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import ForeignKey, LargeBinary, JSON, String, DateTime, select
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, defer
 from .shared import Base, D, U, Business
 from .finance import access, rows, Party, Invoice, Entry
 from .ml_core import prepare, train, infer, explain, FEATURES, SCHEMA, InsufficientData, versions, fingerprint
@@ -13,6 +15,9 @@ from .features_v2 import SCHEMA_V2_MONETARY, apply_preprocessor, compute_point_i
 from .collection import remaining_profile, profile_dates
 
 SUPPORTED_SCHEMAS = (SCHEMA, SCHEMA_V2_MONETARY)
+_MODEL_CACHE: OrderedDict[tuple[int, str], dict] = OrderedDict()
+_MODEL_CACHE_LOCK = Lock()
+_MAX_CACHED_MODELS = 32
 router = APIRouter(prefix='/api/v1/business/{business_id}/ml')
 class ModelVersion(Base):
     __tablename__='model_versions'
@@ -45,10 +50,10 @@ def latest(session, bid):
     if pointer:
         if pointer.model_id is None:
             return None
-        m = session.get(ModelVersion, pointer.model_id)
+        m = session.scalar(select(ModelVersion).options(defer(ModelVersion.artifact)).where(ModelVersion.id == pointer.model_id))
         return m if compatible(m, b) else None
     # Legacy businesses keep their newest compatible local model; staged external or experimental challengers are never implicitly activated.
-    for m in session.scalars(select(ModelVersion).where(ModelVersion.business_id == bid).order_by(ModelVersion.id.desc())):
+    for m in session.scalars(select(ModelVersion).options(defer(ModelVersion.artifact)).where(ModelVersion.business_id == bid).order_by(ModelVersion.id.desc())):
         if not m.metrics.get('external_dataset') and m.metrics.get('role') != 'challenger' and compatible(m, b):
             return m
     return None
@@ -96,7 +101,7 @@ def model_versions(business_id: int, user: U, session: D):
     active = latest(session, business_id)
     active_id = active.id if active else None
     out = []
-    for m in session.scalars(select(ModelVersion).where(ModelVersion.business_id == business_id).order_by(ModelVersion.id.desc())):
+    for m in session.scalars(select(ModelVersion).options(defer(ModelVersion.artifact)).where(ModelVersion.business_id == business_id).order_by(ModelVersion.id.desc())):
         elig = _eligibility(m, b)
         role = 'champion' if m.id == active_id else ('challenger' if (m.metrics.get('role') == 'challenger' or m.metrics.get('external_dataset')) else 'legacy')
         out.append({
@@ -134,8 +139,20 @@ def load(m):
         raise HTTPException(409, 'Train a model for this business first.')
     if m.schema_version not in SUPPORTED_SCHEMAS or m.metrics.get('versions') != versions():
         raise HTTPException(409, 'Model dependencies changed; retrain the model.')
+    cache_key = (int(m.id), m.created_at.isoformat() if m.created_at else '')
+    with _MODEL_CACHE_LOCK:
+        cached = _MODEL_CACHE.get(cache_key)
+        if cached is not None:
+            _MODEL_CACHE.move_to_end(cache_key)
+            return cached
     # Database is trusted server storage; no upload endpoint, no user-supplied pickle.
-    return joblib.load(io.BytesIO(m.artifact))
+    bundle = joblib.load(io.BytesIO(m.artifact))
+    with _MODEL_CACHE_LOCK:
+        _MODEL_CACHE[cache_key] = bundle
+        _MODEL_CACHE.move_to_end(cache_key)
+        while len(_MODEL_CACHE) > _MAX_CACHED_MODELS:
+            _MODEL_CACHE.popitem(last=False)
+    return bundle
 
 
 def _business_v2_features(parties, invoices, entries, as_of, currency):
@@ -259,29 +276,76 @@ def fit(business_id:int,user:U,session:D):
     return view(persist_model(session,b,bundle,meta,activate=True))
 @router.get('/predictions')
 def predictions(business_id:int,user:U,session:D):
-    b=access(session,user,business_id,True);m=latest(session,business_id);bundle=load(m);data=snapshot(session,business_id)
+    b=access(session,user,business_id);m=latest(session,business_id);bundle=load(m)
+    parties=rows(session,Party,business_id);invoices=rows(session,Invoice,business_id);entries=rows(session,Entry,business_id)
+    today=date.today()
+    try:data=prepare(parties,invoices,entries,today)
+    except ValueError as e:raise HTTPException(422,str(e))
     if bundle.get('schema') == SCHEMA_V2_MONETARY:
-        preds = _infer_v2(bundle, rows(session, Party, business_id), rows(session, Invoice, business_id), rows(session, Entry, business_id), date.today(), b.currency)
+        preds = _infer_v2(bundle, parties, invoices, entries, today, b.currency)
     else:
-        preds = infer(bundle, data, date.today())
-    return {'model_version':m.id,'as_of':str(date.today()),'generated_at':datetime.now(timezone.utc).isoformat(),'data_changed':fingerprint(data)!=m.metrics.get('data_hash', fingerprint(data)),'dataset_label':m.metrics['dataset_label'],'external_model':bool(m.metrics.get('external_dataset')),'predictions':preds}
+        preds = infer(bundle, data, today)
+    return {'model_version':m.id,'as_of':str(today),'generated_at':datetime.now(timezone.utc).isoformat(),'data_changed':fingerprint(data)!=m.metrics.get('data_hash', fingerprint(data)),'dataset_label':m.metrics['dataset_label'],'external_model':bool(m.metrics.get('external_dataset')),'predictions':preds}
 @router.get('/predictions/{invoice_id}/explanation')
 def explanation(business_id:int,invoice_id:int,user:U,session:D):
-    b=access(session,user,business_id,True);m=latest(session,business_id);bundle=load(m);r=next((r for r in snapshot(session,business_id) if r['id']==invoice_id and r['outstanding']>0),None)
+    b=access(session,user,business_id);m=latest(session,business_id);bundle=load(m)
+    parties=rows(session,Party,business_id);invoices=rows(session,Invoice,business_id);entries=rows(session,Entry,business_id)
+    today=date.today()
+    try:data=prepare(parties,invoices,entries,today)
+    except ValueError as e:raise HTTPException(422,str(e))
+    r=next((r for r in data if r['id']==invoice_id and r['outstanding']>0),None)
     if r is None:raise HTTPException(404,'Open customer invoice not found')
     if bundle.get('schema') == SCHEMA_V2_MONETARY:
         import shap as _shap
-        feats = _business_v2_features(rows(session, Party, business_id), rows(session, Invoice, business_id), rows(session, Entry, business_id), date.today(), b.currency)
+        from .experiments_core import SoftVotingEnsemble
+        feats = _business_v2_features(parties, invoices, entries, today, b.currency)
         x_raw = np.asarray([feats[str(invoice_id)]['x']], dtype=float)
         x_s = apply_preprocessor(bundle['imputer'], bundle['scaler'], x_raw)
         clf = bundle['classifier']; cname = bundle['classification_name']; fnames = bundle['feature_names']
-        if 'Logistic' in cname:
-            expl = _shap.LinearExplainer(clf, bundle['background']); ev = expl(x_s); scale = 'raw log-odds (standardized)'
-        elif cname in ('Random Forest', 'Extra Trees', 'XGBoost', 'LightGBM', 'CatBoost'):
-            expl = _shap.TreeExplainer(clf); ev = expl(x_s); scale = 'tree margin / probability'
-        else:
-            return {'model_version': m.id, 'invoice_id': invoice_id, 'scale': 'standardized feature magnitude (ensemble)', 'base_value': 0.0, 'features': sorted([{'feature': k, 'value': float(x), 'shap': 0.0} for k, x in zip(fnames, x_raw[0])], key=lambda a: a['feature'])[:15]}
-        vals = np.asarray(ev.values); base_v = np.asarray(ev.base_values)
-        if vals.ndim == 3: vals = vals[:, :, 1]; base_v = base_v[:, 1]
+
+        def _shap_for(model_obj, model_name):
+            if 'Logistic' in model_name:
+                expl = _shap.LinearExplainer(model_obj, bundle['background']); ev = expl(x_s)
+                v = np.asarray(ev.values); bv = np.asarray(ev.base_values)
+                return v, bv, 'raw log-odds (standardized)'
+            if model_name in ('Random Forest', 'Extra Trees', 'XGBoost', 'LightGBM', 'CatBoost', 'HistGradientBoosting'):
+                expl = _shap.TreeExplainer(model_obj); ev = expl(x_s)
+                v = np.asarray(ev.values); bv = np.asarray(ev.base_values)
+                if v.ndim == 3: v = v[:, :, 1]; bv = bv[:, 1]
+                return v, bv, 'tree margin / probability'
+            return None
+
+        vals = None; base_v = np.array([0.0]); scale = 'sensitivity estimate'
+        try:
+            if isinstance(clf, SoftVotingEnsemble):
+                member_shaps = []; member_bases = []
+                for m_name, m_obj in clf.members:
+                    res = _shap_for(m_obj, m_name)
+                    if res is not None:
+                        member_shaps.append(res[0][0])
+                        member_bases.append(float(res[1].reshape(-1)[0]))
+                if member_shaps:
+                    vals = np.asarray([np.mean(member_shaps, axis=0)])
+                    base_v = np.asarray([float(np.mean(member_bases))])
+                    scale = 'mean SHAP across ensemble members'
+            else:
+                res = _shap_for(clf, cname)
+                if res is not None:
+                    vals, base_v, scale = res
+        except Exception:
+            vals = None
+
+        if vals is None and clf is not None:
+            # Fast single-feature baseline-contrast attribution fallback when tree explainer is unsupported
+            bg_mean = np.mean(bundle['background'], axis=0, keepdims=True)
+            base_p = float(clf.predict_proba(bg_mean)[0, 1])
+            full_p = float(clf.predict_proba(x_s)[0, 1])
+            contribs = np.zeros(x_s.shape[1], dtype=float)
+            for idx in range(x_s.shape[1]):
+                x_alt = x_s.copy(); x_alt[0, idx] = bg_mean[0, idx]
+                contribs[idx] = full_p - float(clf.predict_proba(x_alt)[0, 1])
+            vals = np.asarray([contribs])
+            base_v = np.asarray([base_p])
+            scale = 'leave-one-out probability impact'
         return {'model_version': m.id, 'invoice_id': invoice_id, 'scale': scale, 'base_value': float(base_v.reshape(-1)[0]), 'features': sorted([{'feature': k, 'value': float(x), 'shap': float(y)} for k, x, y in zip(fnames, x_raw[0], vals[0])], key=lambda a: -abs(a['shap']))[:15]}
     v,base,scale=explain(bundle,np.array([r['x']]));return {'model_version':m.id,'invoice_id':invoice_id,'scale':scale,'base_value':float(base[0]),'features':sorted([{'feature':k,'value':float(x),'shap':float(y)} for k,x,y in zip(FEATURES,r['x'],v[0])],key=lambda a:-abs(a['shap']))}

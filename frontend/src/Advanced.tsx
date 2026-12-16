@@ -189,8 +189,8 @@ export default function Advanced({ business, request }: Props) {
     <section className="card-stack">
       <PageHeader
         eyebrow="Diagnostic Intelligence"
-        title="Advanced intelligence"
-        subtitle="Read-only customer segmentation, Isolation Forest transaction review, and printable financial reporting as of the report date."
+        title="Customer Segments & Unusual Activity"
+        subtitle="Customer payment grouping, unusual spending detection, and printable financial reporting."
         actions={
           result && (
             <>
@@ -206,12 +206,11 @@ export default function Advanced({ business, request }: Props) {
         }
       />
 
-      <HelpBox title="What does this do?">
-        Uses unsupervised ML to group customers by payment risk (K-Means clustering) and flag
-        unusual cash transactions using{' '}
+      <HelpBox>
+        Groups customers by payment reliability and highlights{' '}
         <TermTooltip
-          term="Isolation Forest"
-          definition="An unsupervised anomaly-detection algorithm that flags unusual transactions that stand out from normal amounts or patterns."
+          term="unusual spending activity"
+          definition="Transactions whose amount, timing, or direction stand out significantly from your normal ledger pattern."
         />
         .
       </HelpBox>
@@ -220,7 +219,7 @@ export default function Advanced({ business, request }: Props) {
         <div className="form-grid">
           <label>
             <div className="range-value-row">
-              <span>Anomaly contamination</span>
+              <span>Unusual activity sensitivity</span>
               <strong className="tabular">{contamination}%</strong>
             </div>
             <input

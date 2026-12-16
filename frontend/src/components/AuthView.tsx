@@ -18,11 +18,11 @@ export default function AuthView({
     <main className="auth-page">
       <div className="auth-grid">
         <section className="auth-editorial">
-          <span className="eyebrow">Working Capital Intelligence</span>
-          <h1 className="auth-headline">See the financial road ahead.</h1>
+          <span className="eyebrow">Intelligent Cash Management</span>
+          <h1 className="auth-headline">Clarity over every dollar, before it moves.</h1>
           <p className="auth-lead">
-            Predict invoice payment delays, anticipate cash reserve shortages, and compare
-            supplier payment schedules—purpose-built decision support for growing SMEs.
+            Anticipate late customer payments, spot cash shortfalls weeks ahead, and plan
+            supplier payments safely—grounded in your real business ledger.
           </p>
 
           <div className="auth-pillars">
@@ -33,8 +33,8 @@ export default function AuthView({
               <div>
                 <strong>Cash Flow Forecasting</strong>
                 <small>
-                  Scenario-based liquidity projections grounded in your actual ledger and open
-                  invoices.
+                  30-to-90 day cash projections built directly from your bank balance, recurring
+                  expenses, and open invoices.
                 </small>
               </div>
             </div>
@@ -44,10 +44,10 @@ export default function AuthView({
                 <IconOptimization size={17} />
               </span>
               <div>
-                <strong>Payment Schedule Optimization</strong>
+                <strong>Smart Payment Planning</strong>
                 <small>
-                  Compare FIFO, Greedy, and MILP schedules under reserve targets and supplier
-                  terms.
+                  Prioritize supplier bills automatically to capture early discounts, avoid late
+                  fees, and protect your cash cushion.
                 </small>
               </div>
             </div>
@@ -57,10 +57,10 @@ export default function AuthView({
                 <IconTwin size={17} />
               </span>
               <div>
-                <strong>Financial Digital Twin</strong>
+                <strong>What-If Cash Simulator</strong>
                 <small>
-                  Stress-test downturns, collection delays, and emergency expenses without touching
-                  live records.
+                  Test slower collections, revenue dips, or unexpected bills safely without altering
+                  your live ledger.
                 </small>
               </div>
             </div>

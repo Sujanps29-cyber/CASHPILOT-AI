@@ -3,6 +3,7 @@ import type { RequestFn } from './api';
 import type { AppMode } from './types';
 import { IconDownload } from './components/Icons';
 import {
+  AdvancedDisclosure,
   Badge,
   Banner,
   Card,
@@ -10,14 +11,22 @@ import {
   MetricCard,
   PageHeader,
   Pagination,
+  SkeletonCard,
   TermTooltip,
 } from './components/ui';
 import { addDaysISO, formatMoney, parseMinorUnits } from './utils/format';
 
 type Props = {
-  business: { id: number; currency: string; horizon: number };
+  business: { id: number; currency: string; horizon: number; reserve?: number; opening_balance?: number };
   mode?: AppMode;
   request: RequestFn;
+};
+
+const OPT_SCENARIO_LABELS: Record<string, string> = {
+  baseline: 'Due-date schedule',
+  expected: 'AI expected',
+  optimistic: 'Faster payments (+7d)',
+  stress: 'Slow payments (-14d)',
 };
 
 type Invoice = {
@@ -175,19 +184,30 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
         }
       />
 
-      <HelpBox title="What does this do?">
-        Answers <strong>&ldquo;Which supplier bills should I pay first?&rdquo;</strong> Using{' '}
-        <TermTooltip
-          term="Optimization"
-          definition="Mathematical scheduling that selects payment dates across supplier bills to minimize late fees, capture early discounts, and keep cash above zero."
-        />{' '}
-        with{' '}
-        <TermTooltip
-          term="CBC MILP"
-          definition="Coin-or Branch and Cut Mixed-Integer Linear Programming solver (OR-Tools) used to find the mathematically optimal feasible payment schedule."
-        />
-        , CashPilot protects your liquidity while respecting bill terms.
+      <HelpBox>
+        {mode === 'simple' ? (
+          <>
+            Chooses the smartest dates to pay your supplier bills—capturing early-payment
+            discounts, avoiding late fees, and keeping your cash above your safety cushion.
+          </>
+        ) : (
+          <>
+            Answers <strong>&ldquo;Which supplier bills should I pay first?&rdquo;</strong> Using{' '}
+            <TermTooltip
+              term="Optimization"
+              definition="Mathematical scheduling that selects payment dates across supplier bills to minimize late fees, capture early discounts, and keep cash above zero."
+            />{' '}
+            with{' '}
+            <TermTooltip
+              term="CBC MILP"
+              definition="Coin-or Branch and Cut Mixed-Integer Linear Programming solver (OR-Tools) used to find the mathematically optimal feasible payment schedule."
+            />
+            , CashPilot protects your liquidity while respecting bill terms.
+          </>
+        )}
       </HelpBox>
+
+      {busy && <SkeletonCard lines={4} />}
 
       {error && (
         <Banner tone="danger" role="alert">
@@ -228,7 +248,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                 <select value={scenario} onChange={(e) => setScenario(e.target.value)}>
                   {['baseline', 'expected', 'optimistic', 'stress'].map((v) => (
                     <option key={v} value={v}>
-                      {v}
+                      {mode === 'simple' ? (OPT_SCENARIO_LABELS[v] ?? v) : v}
                     </option>
                   ))}
                 </select>
@@ -274,14 +294,17 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                 className="secondary"
                 disabled={busy}
                 onClick={() => {
+                  const baseCash = business.reserve && business.reserve > 0
+                    ? Math.round(business.reserve / 100)
+                    : 1000;
                   setScenario('stress');
                   setReceipt(0);
-                  setOpening('100000');
-                  setEmergency('25000');
+                  setOpening(String(baseCash));
+                  setEmergency(String(Math.max(100, Math.round(baseCash * 0.25))));
                   setData(null);
                 }}
               >
-                Load constrained stress assumptions
+                {mode === 'simple' ? 'Test tight cash scenario' : 'Load constrained stress assumptions'}
               </button>
             </div>
           </form>
@@ -289,7 +312,11 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
 
         <Card
           title="Supplier contractual terms"
-          subtitle="Rates are basis points (100 = 1%). Late rate is daily on future incremental days; discount applies to outstanding principal through its deadline."
+          subtitle={
+            mode === 'simple'
+              ? 'Optional late-fee or early-discount rules (100 basis points = 1.00%).'
+              : 'Rates are basis points (100 = 1%). Late rate is daily on future incremental days; discount applies to outstanding principal through its deadline.'
+          }
           actions={
             <button
               type="button"
@@ -352,7 +379,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                 </select>
               </label>
               <label>
-                Daily late fee (bps)
+                Daily late fee ({(Number(late || 0) / 100).toFixed(2)}%/day)
                 <input
                   type="number"
                   min="0"
@@ -362,7 +389,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                 />
               </label>
               <label>
-                Early discount (bps)
+                Early discount ({(Number(discount || 0) / 100).toFixed(2)}%)
                 <input
                   type="number"
                   min="0"
@@ -394,16 +421,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
           {mode === 'simple' && r && (
             <Card
               title="Recommended payment plan summary"
-              subtitle={`Based on ${r.algorithm} (${r.status}) · ${data.obligation_count} open supplier bills totaling ${money(data.obligation_total)}.`}
-              actions={
-                <button
-                  type="button"
-                  className="secondary sm"
-                  onClick={() => setShowCompare((v) => !v)}
-                >
-                  {showCompare ? 'Hide algorithm benchmark' : 'Compare FIFO / Greedy / CBC MILP'}
-                </button>
-              }
+              subtitle={`${data.obligation_count} open supplier bills totaling ${money(data.obligation_total)}.`}
             >
               <div className="card-stack">
                 {data.warning && <Banner tone="warning">{data.warning}</Banner>}
@@ -437,7 +455,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
             </Card>
           )}
 
-          {(mode === 'research' || showCompare) && (
+          {mode === 'research' ? (
           <Card
             title="Algorithm benchmark"
             subtitle={`${data.scenario} · ${data.receipt_percent}% assumed receipts · ${data.obligation_count} eligible invoices (${money(data.obligation_total)}) · opening ${money(data.opening)} · model ${data.model_version ?? 'contractual fallback'}`}
@@ -613,14 +631,45 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
               </div>
             </div>
           </Card>
-          )}
-
-          <Card
-            title={mode === 'simple' ? 'Recommended payment schedule' : 'Payment schedule'}
-            subtitle={`Outside planning scope: ${data.outside_horizon.length} invoices (${money(data.outside_horizon.reduce((a, v) => a + v.amount, 0))} remaining outstanding).`}
-            actions={
+          ) : (
+            <AdvancedDisclosure
+              title="Advanced Insights — Compare payment scheduling methods"
+              subtitle="Inspect FIFO vs. Greedy vs. optimal mathematical solver trajectories and objectives"
+            >
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Method</th>
+                      <th>Status</th>
+                      <th className="num">Penalties</th>
+                      <th className="num">Discounts</th>
+                      <th className="num">Deferred</th>
+                      <th className="num">Lowest cash</th>
+                      <th className="num">Funding gap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.results.map((v) => (
+                      <tr key={v.algorithm}>
+                        <td>{v.algorithm}</td>
+                        <td>
+                          <Badge tone={v.feasible ? 'positive' : 'danger'}>
+                            {v.status}
+                          </Badge>
+                        </td>
+                        <td className="num">{money(v.penalties)}</td>
+                        <td className="num">{money(v.discounts)}</td>
+                        <td className="num">{money(v.deferred)}</td>
+                        <td className="num">{money(v.minimum_balance)}</td>
+                        <td className="num">{money(v.funding_gap)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <span>Inspect algorithm</span>
+                <span>Inspect schedule from</span>
                 <select
                   value={selected}
                   onChange={(e) => {
@@ -635,6 +684,31 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                   ))}
                 </select>
               </label>
+            </AdvancedDisclosure>
+          )}
+
+          <Card
+            title={mode === 'simple' ? 'Recommended payment schedule' : 'Payment schedule'}
+            subtitle={`Outside planning scope: ${data.outside_horizon.length} invoices (${money(data.outside_horizon.reduce((a, v) => a + v.amount, 0))} remaining outstanding).`}
+            actions={
+              mode === 'research' ? (
+                <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <span>Inspect algorithm</span>
+                  <select
+                    value={selected}
+                    onChange={(e) => {
+                      setSelected(e.target.value);
+                      setPage(0);
+                    }}
+                  >
+                    {data.results.map((v) => (
+                      <option key={v.algorithm} value={v.algorithm}>
+                        {v.algorithm}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : undefined
             }
           >
             {r?.feasible ? (

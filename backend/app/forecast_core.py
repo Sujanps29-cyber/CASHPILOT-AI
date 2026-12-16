@@ -1,7 +1,9 @@
 """Read-only cash forecast in minor currency units. Expected receipts are not cash guarantees."""
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from copy import deepcopy
 from datetime import timedelta,date
-import math,warnings
+import hashlib,math,warnings
+from threading import Lock
 import numpy as np
 from xgboost import XGBRegressor
 from statsmodels.tsa.arima.model import ARIMA
@@ -10,6 +12,9 @@ from .ml_core import prepare,infer
 from .features_v2 import SCHEMA_V2_MONETARY
 
 METHODS=('Seasonal naive','Moving average','ARIMA','XGBoost')
+_STREAM_CACHE: OrderedDict[tuple[str, int, int], tuple[np.ndarray, dict]] = OrderedDict()
+_STREAM_CACHE_LOCK = Lock()
+_MAX_STREAM_CACHE = 64
 
 def predict_series(history,h,method):
     a=np.asarray(history,dtype=float); scale=max(1,float(np.mean(a)))
@@ -37,6 +42,12 @@ def fit_stream(a,h):
     a=np.asarray(a,dtype=float)
     if len(a)<70:
         return np.full(h,float(a.mean()) if len(a) else 0),{'selected':'Short-history mean (unvalidated)','history_days':len(a),'warning':'Need 70 calendar days for model comparison.','models':{},'residual_q10':None,'residual_q90':None}
+    cache_key=(hashlib.sha256(a.tobytes()).hexdigest(),len(a),int(h))
+    with _STREAM_CACHE_LOCK:
+        cached=_STREAM_CACHE.get(cache_key)
+        if cached is not None:
+            _STREAM_CACHE.move_to_end(cache_key)
+            return cached[0].copy(),deepcopy(cached[1])
     scores={};residuals={}
     for name in METHODS:
         try:
@@ -53,7 +64,13 @@ def fit_stream(a,h):
             scores[name].update(test_mae=float(np.abs(err).mean()),test_rmse=float(np.sqrt(np.mean(err**2))))
         except (ValueError,RuntimeError,ArithmeticError,np.linalg.LinAlgError) as e:scores[name]['test_error']=str(e)
     lo,hi=np.quantile(residuals[selected],[.1,.9]);pred=predict_series(a,h,selected)
-    return pred,{'selected':selected,'history_days':len(a),'models':scores,'residual_q10':float(lo),'residual_q90':float(hi),'validation_days':21,'test_days':7}
+    meta={'selected':selected,'history_days':len(a),'models':scores,'residual_q10':float(lo),'residual_q90':float(hi),'validation_days':21,'test_days':7}
+    with _STREAM_CACHE_LOCK:
+        _STREAM_CACHE[cache_key]=(pred.copy(),deepcopy(meta))
+        _STREAM_CACHE.move_to_end(cache_key)
+        while len(_STREAM_CACHE)>_MAX_STREAM_CACHE:
+            _STREAM_CACHE.popitem(last=False)
+    return pred,meta
 
 
 def spread(amount,weights,h):

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type FormEvent } from 'react';
+import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import Finance from './Finance';
@@ -6,11 +6,19 @@ import { apiRequest } from './api';
 import { AppHeader, WorkspaceSidebar } from './components/AppShell';
 import AuthView from './components/AuthView';
 import BusinessSetupForm from './components/BusinessSetupForm';
-import { Banner, Card } from './components/ui';
-import type { Business, TabId, User } from './types';
+import { Banner, SkeletonDashboard, ToastContainer, type ToastMessage } from './components/ui';
+import type { AppMode, Business, TabId, User } from './types';
 import { parseMinorUnits } from './utils/format';
 import { useAppMode } from './utils/mode';
 import { useTheme } from './utils/theme';
+
+const RESEARCH_ONLY_TABS: ReadonlySet<TabId> = new Set([
+  'Data Science',
+  'Analytics',
+  'Advanced',
+  'Maintenance',
+  'Review 2',
+]);
 
 function App() {
   const { theme, toggleTheme } = useTheme();
@@ -26,13 +34,52 @@ function App() {
   const [adding, setAdding] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback((title: string, tone: ToastMessage['tone'] = 'positive') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, title, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  }, []);
+
+  const handleSetMode = useCallback(
+    (nextMode: AppMode) => {
+      setMode(nextMode);
+      if (nextMode === 'simple' && RESEARCH_ONLY_TABS.has(tab)) {
+        setTab('Overview');
+      }
+    },
+    [setMode, tab]
+  );
+
+  const handleToggleMode = useCallback(() => {
+    const nextMode: AppMode = mode === 'simple' ? 'research' : 'simple';
+    toggleMode();
+    if (nextMode === 'simple' && RESEARCH_ONLY_TABS.has(tab)) {
+      setTab('Overview');
+    }
+  }, [mode, toggleMode, tab]);
 
   const active = businesses.find((b) => b.id === selected);
 
-  async function loadBusinesses() {
+  async function loadBusinesses(preferredId?: number) {
     const rows = await apiRequest<Business[]>('/business');
     setBusinesses(rows);
-    setSelected(rows[0]?.id ?? null);
+    const savedRaw = localStorage.getItem('cashpilot-business-id');
+    const savedId = savedRaw ? Number(savedRaw) : null;
+    const chosen =
+      (preferredId && rows.some((b) => b.id === preferredId) && preferredId) ||
+      (savedId && rows.some((b) => b.id === savedId) && savedId) ||
+      rows[0]?.id ||
+      null;
+    setSelected(chosen);
+    if (chosen !== null) localStorage.setItem('cashpilot-business-id', String(chosen));
   }
 
   useEffect(() => {
@@ -75,6 +122,7 @@ function App() {
       );
       setUser(u);
       await loadBusinesses();
+      notify(register ? 'Workspace account created' : 'Signed in successfully', 'positive');
     });
   }
 
@@ -94,8 +142,10 @@ function App() {
       });
       setBusinesses((old) => [...old, created]);
       setSelected(created.id);
+      localStorage.setItem('cashpilot-business-id', String(created.id));
       setAdding(false);
       setTab('Overview');
+      notify(`${created.name} created`, 'positive');
     });
   }
 
@@ -107,6 +157,7 @@ function App() {
       setSelected(null);
       setAdding(false);
       setMobileNavOpen(false);
+      notify('Signed out', 'info');
     });
   }
 
@@ -114,7 +165,7 @@ function App() {
     if (!active) return;
     if (
       window.confirm(
-        'Create a separate synthetic demo business? Your current records will not change.'
+        'Create a separate sample demo business? Your current records will not change.'
       )
     ) {
       void perform(async () => {
@@ -122,10 +173,10 @@ function App() {
           `/business/${active.id}/demo`,
           'POST'
         );
-        await loadBusinesses();
-        setSelected(created.id);
+        await loadBusinesses(created.id);
         setAdding(false);
         setTab('Overview');
+        notify('Sample demo business ready', 'positive');
       });
     }
   }
@@ -141,7 +192,7 @@ function App() {
         mobileNavOpen={mobileNavOpen}
         onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
         onToggleTheme={toggleTheme}
-        onSetMode={setMode}
+        onSetMode={handleSetMode}
         onSignOut={handleSignOut}
       />
 
@@ -156,17 +207,15 @@ function App() {
       {loading ? (
         <main className="workspace-main">
           <div className="workspace-container">
-            <Card>
-              <p role="status">Loading financial workspace…</p>
-            </Card>
+            <SkeletonDashboard />
           </div>
         </main>
       ) : !user ? (
         <AuthView
           register={register}
           busy={busy}
-          onToggleMode={(mode) => {
-            setRegister(mode);
+          onToggleMode={(isReg) => {
+            setRegister(isReg);
             setError('');
           }}
           onSubmit={handleAuth}
@@ -187,13 +236,14 @@ function App() {
             onCloseMobile={() => setMobileNavOpen(false)}
             onSelectBusiness={(id) => {
               setSelected(id);
+              localStorage.setItem('cashpilot-business-id', String(id));
               setAdding(false);
             }}
             onSelectTab={(nextTab) => {
               setTab(nextTab);
               setAdding(false);
             }}
-            onToggleMode={toggleMode}
+            onToggleMode={handleToggleMode}
             onAddBusiness={() => setAdding(true)}
             onCreateDemo={handleCreateDemo}
           />
@@ -211,12 +261,14 @@ function App() {
                 <Finance
                   key={active.id}
                   business={active}
+                  userEmail={user.email}
                   tab={tab}
                   mode={mode}
                   onTabChange={setTab}
-                  onToggleMode={toggleMode}
+                  onToggleMode={handleToggleMode}
                   onAddBusiness={() => setAdding(true)}
                   onCreateDemo={handleCreateDemo}
+                  notify={notify}
                   request={apiRequest}
                   minor={(v) => parseMinorUnits(v)}
                 />
@@ -225,6 +277,8 @@ function App() {
           </main>
         </div>
       )}
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }

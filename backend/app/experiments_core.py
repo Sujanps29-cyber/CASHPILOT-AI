@@ -92,6 +92,19 @@ _CANCEL_REQUESTED: set[int] = set()
 _RUNNING_EXPERIMENT_ID: int | None = None
 
 
+class SoftVotingEnsemble:
+    """Picklable soft-voting binary classifier over top validated base models."""
+
+    def __init__(self, members: list[tuple[str, Any]]):
+        self.members = members
+        self.classes_ = np.array([0, 1])
+
+    def predict_proba(self, x: np.ndarray) -> np.ndarray:
+        probs = [m.predict_proba(x)[:, 1] for _, m in self.members]
+        p1 = np.mean(probs, axis=0)
+        return np.column_stack([1.0 - p1, p1])
+
+
 class MLExperiment(Base):
     __tablename__ = 'ml_experiments'
 
@@ -358,9 +371,9 @@ def _build_regressor_candidates(
         ('Huber Regressor', {'alpha': 1.0, 'epsilon': 1.35}, HuberRegressor(alpha=1.0, epsilon=1.35, max_iter=500)),
         ('Random Forest', {'n_estimators': 80, 'max_depth': 12, 'max_features': 'sqrt', 'min_samples_leaf': 8}, RandomForestRegressor(n_estimators=80, max_depth=12, max_features='sqrt', min_samples_leaf=8, n_jobs=1, random_state=seed)),
         ('Extra Trees', {'n_estimators': 80, 'max_depth': 12, 'max_features': 'sqrt', 'min_samples_leaf': 8}, ExtraTreesRegressor(n_estimators=80, max_depth=12, max_features='sqrt', min_samples_leaf=8, n_jobs=1, random_state=seed)),
-        ('HistGradientBoosting (MSE)', {'loss': 'squared_error', 'max_depth': 4, 'learning_rate': 0.06}, HistGradientBoostingRegressor(loss='squared_error', max_depth=4, learning_rate=0.06, l2_regularization=1.0, early_stopping=True, validation_fraction=0.15, random_state=seed)),
-        ('HistGradientBoosting (MAE)', {'loss': 'absolute_error', 'max_depth': 4, 'learning_rate': 0.06}, HistGradientBoostingRegressor(loss='absolute_error', max_depth=4, learning_rate=0.06, l2_regularization=1.0, early_stopping=True, validation_fraction=0.15, random_state=seed)),
-        ('XGBoost', {'n_estimators': 120, 'max_depth': 3, 'learning_rate': 0.06, 'reg_lambda': 2.0}, XGBRegressor(n_estimators=120, max_depth=3, learning_rate=0.06, reg_lambda=2.0, n_jobs=1, random_state=seed)),
+        ('HistGradientBoosting (MSE)', {'loss': 'squared_error', 'max_depth': 4, 'learning_rate': 0.06, 'min_samples_leaf': 15, 'l2_regularization': 2.0}, HistGradientBoostingRegressor(loss='squared_error', max_depth=4, learning_rate=0.06, min_samples_leaf=15, l2_regularization=2.0, early_stopping=True, validation_fraction=0.15, random_state=seed)),
+        ('HistGradientBoosting (MAE)', {'loss': 'absolute_error', 'max_depth': 4, 'learning_rate': 0.06, 'min_samples_leaf': 15, 'l2_regularization': 2.0}, HistGradientBoostingRegressor(loss='absolute_error', max_depth=4, learning_rate=0.06, min_samples_leaf=15, l2_regularization=2.0, early_stopping=True, validation_fraction=0.15, random_state=seed)),
+        ('XGBoost', {'n_estimators': 120, 'max_depth': 3, 'learning_rate': 0.05, 'reg_lambda': 4.0, 'subsample': 0.85}, XGBRegressor(n_estimators=120, max_depth=3, learning_rate=0.05, reg_lambda=4.0, subsample=0.85, n_jobs=1, random_state=seed)),
     ]
     if HAS_LIGHTGBM and LGBMRegressor is not None:
         specs.append((
@@ -445,6 +458,22 @@ def _subgroup_eval(
     return report
 
 
+def _single_model_shap(model: Any, model_name: str, sample_bg: np.ndarray, sample_te: np.ndarray) -> tuple[np.ndarray, str] | None:
+    if 'Logistic' in model_name:
+        expl = shap.LinearExplainer(model, sample_bg)
+        vals = np.asarray(expl(sample_te).values)
+        scale = 'raw log-odds (standardized)'
+    elif model_name in ('Random Forest', 'Extra Trees', 'XGBoost', 'LightGBM', 'CatBoost', 'HistGradientBoosting'):
+        expl = shap.TreeExplainer(model)
+        vals = np.asarray(expl(sample_te).values)
+        scale = 'tree margin / probability'
+    else:
+        return None
+    if vals.ndim == 3:
+        vals = vals[:, :, 1]
+    return vals, scale
+
+
 def _compute_shap_summary(
     model: Any,
     model_name: str,
@@ -455,24 +484,22 @@ def _compute_shap_summary(
     sample_te = x_test_s[:min(120, len(x_test_s))]
     sample_bg = x_train_s[:min(80, len(x_train_s))]
     try:
-        if 'Logistic' in model_name:
-            expl = shap.LinearExplainer(model, sample_bg)
-            vals = np.asarray(expl(sample_te).values)
-            scale = 'raw log-odds (standardized)'
-        elif model_name in ('Random Forest', 'Extra Trees', 'XGBoost', 'LightGBM', 'CatBoost'):
-            expl = shap.TreeExplainer(model)
-            vals = np.asarray(expl(sample_te).values)
-            scale = 'tree margin / probability'
+        if isinstance(model, SoftVotingEnsemble):
+            member_vals = []
+            for m_name, m_obj in model.members:
+                res = _single_model_shap(m_obj, m_name, sample_bg, sample_te)
+                if res is not None:
+                    member_vals.append(np.abs(res[0]).mean(axis=0))
+            if not member_vals:
+                return {'scale': 'ensemble attribution', 'sample_count': int(len(sample_te)), 'features': []}
+            means = np.mean(member_vals, axis=0)
+            scale = 'mean |SHAP| across ensemble members'
         else:
-            # Permutation / Kernel fallback omitted for speed; report model-agnostic variance sensitivity
-            return {
-                'scale': 'permutation sensitivity (non-tree ensemble)',
-                'sample_count': int(len(sample_te)),
-                'features': [],
-            }
-        if vals.ndim == 3:
-            vals = vals[:, :, 1]
-        means = np.abs(vals).mean(axis=0)
+            res = _single_model_shap(model, model_name, sample_bg, sample_te)
+            if res is None:
+                return {'scale': 'attribution unavailable', 'sample_count': int(len(sample_te)), 'features': []}
+            vals, scale = res
+            means = np.abs(vals).mean(axis=0)
         return {
             'scale': scale,
             'sample_count': int(len(sample_te)),
@@ -564,6 +591,7 @@ def run_benchmark_on_splits(
         p_va_ens = np.mean([t[2] for t in top_fitted], axis=0)
         p_ca_ens = np.mean([t[3] for t in top_fitted], axis=0)
         p_te_ens = np.mean([t[4] for t in top_fitted], axis=0)
+        ensemble_model = SoftVotingEnsemble([(t[0], t[1]) for t in top_fitted])
         clf_results.append({
             'algorithm': 'Soft Voting Ensemble',
             'params': {'members': [t[0] for t in top_fitted]},
@@ -572,7 +600,7 @@ def run_benchmark_on_splits(
             'validation': compute_classification_metrics(y_va_bin, p_va_ens),
             'test_uncalibrated': compute_classification_metrics(y_te_bin, p_te_ens),
         })
-        fitted_clfs.append(('Soft Voting Ensemble', None, p_va_ens, p_ca_ens, p_te_ens))
+        fitted_clfs.append(('Soft Voting Ensemble', ensemble_model, p_va_ens, p_ca_ens, p_te_ens))
 
     # Select winning classifier strictly on validation ROC-AUC (tie-break: -Brier)
     valid_clfs = [
@@ -587,21 +615,29 @@ def run_benchmark_on_splits(
         f for f in fitted_clfs if f[0] == best_clf_row['algorithm']
     )
 
-    # Sigmoid calibration + threshold tuning on calibration cohort (never test!)
+    # Sigmoid calibration + threshold tuning on calibration cohort (split chronologically when large enough, never test!)
     emit('Calibrating probabilities and tuning threshold on calibration cohort')
-    if len(np.unique(y_ca_bin)) >= 2:
-        calibrator = LogisticRegression(random_state=seed).fit(_logit(p_ca_best), y_ca_bin)
-        p_ca_cal = calibrator.predict_proba(_logit(p_ca_best))[:, 1]
+    cal_mid = len(y_ca_bin) // 2
+    if len(y_ca_bin) >= 20 and len(np.unique(y_ca_bin[:cal_mid])) >= 2 and len(np.unique(y_ca_bin[cal_mid:])) >= 2:
+        p_ca_fit, y_ca_fit = p_ca_best[:cal_mid], y_ca_bin[:cal_mid]
+        p_ca_thr, y_ca_thr = p_ca_best[cal_mid:], y_ca_bin[cal_mid:]
+    else:
+        p_ca_fit, y_ca_fit = p_ca_best, y_ca_bin
+        p_ca_thr, y_ca_thr = p_ca_best, y_ca_bin
+
+    if len(np.unique(y_ca_fit)) >= 2:
+        calibrator = LogisticRegression(random_state=seed).fit(_logit(p_ca_fit), y_ca_fit)
+        p_ca_cal = calibrator.predict_proba(_logit(p_ca_thr))[:, 1]
         p_te_cal = calibrator.predict_proba(_logit(p_te_best))[:, 1]
     else:
         calibrator = None
-        p_ca_cal = p_ca_best
+        p_ca_cal = p_ca_thr
         p_te_cal = p_te_best
 
-    # Choose F1-optimal threshold on calibration cohort (with tie-break favoring precision / proximity to 0.5)
+    # Choose F1-optimal threshold on held-out calibration threshold half (with tie-break favoring proximity to 0.5)
     best_thresh = max(
         np.linspace(0.15, 0.85, 29),
-        key=lambda t: (f1_score(y_ca_bin, p_ca_cal >= t, zero_division=0), -abs(t - 0.5)),
+        key=lambda t: (f1_score(y_ca_thr, p_ca_cal >= t, zero_division=0), -abs(t - 0.5)),
     )
     selected_clf_test = compute_classification_metrics(
         y_te_bin, p_te_cal, threshold=float(best_thresh), include_curves=True, with_bootstrap=True

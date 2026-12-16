@@ -126,14 +126,16 @@ export default function ExperimentsWorkbench({ business, request }: Props) {
   }, [business.id]);
 
   // Poll active running/queued experiment
+  const activeExpId =
+    history.find((e) => e.status === 'queued' || e.status === 'running')?.id ?? null;
+
   useEffect(() => {
-    const active = history.find((e) => e.status === 'queued' || e.status === 'running');
-    if (!active) return;
+    if (activeExpId === null) return;
     const timer = window.setInterval(() => {
-      void request<any>(`/experiments/${active.id}`)
+      void request<any>(`/experiments/${activeExpId}`)
         .then((updated) => {
           setHistory((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-          if (selectedExp?.id === updated.id) setSelectedExp(updated);
+          setSelectedExp((cur: any) => (cur?.id === updated.id ? updated : cur));
           if (updated.status !== 'queued' && updated.status !== 'running') {
             void refreshAll();
           }
@@ -141,7 +143,7 @@ export default function ExperimentsWorkbench({ business, request }: Props) {
         .catch(() => {});
     }, 1800);
     return () => window.clearInterval(timer);
-  }, [history, selectedExp?.id]);
+  }, [activeExpId]);
 
   function applyPreset(code: string) {
     setPresetCode(code);

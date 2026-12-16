@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { RequestFn } from './api';
 import { IconPredictions, IconSearch } from './components/Icons';
 import {
+  AdvancedDisclosure,
   Badge,
   Banner,
   Card,
@@ -10,17 +11,60 @@ import {
   MetricCard,
   PageHeader,
   Pagination,
+  SkeletonCard,
   TermTooltip,
 } from './components/ui';
 import type { AppMode } from './types';
-import ExperimentsWorkbench from './ExperimentsWorkbench';
-import ModelRegistry from './ModelRegistry';
 import {
   formatLabel,
   formatMoney,
   formatNumber,
   formatPercent,
 } from './utils/format';
+
+const ExperimentsWorkbench = lazy(() => import('./ExperimentsWorkbench'));
+const ModelRegistry = lazy(() => import('./ModelRegistry'));
+
+const FRIENDLY_FACTOR_NAMES: Record<string, string> = {
+  log_amount_major: 'Invoice size',
+  payment_terms_days: 'Payment window',
+  prior_invoice_count: 'Total past invoices',
+  prior_settled_count: 'Paid invoices on record',
+  prior_mean_delay_days: 'Average past delay',
+  prior_late_fraction: 'Share of past late payments',
+  log_prior_outstanding_major: 'Existing unpaid balance',
+  relationship_days: 'Customer relationship length',
+  issue_month_sin: 'Seasonal timing (cycle A)',
+  issue_month_cos: 'Seasonal timing (cycle B)',
+};
+
+function friendlyFactorName(key: string): string {
+  return FRIENDLY_FACTOR_NAMES[key] ?? formatLabel(key);
+}
+
+function friendlyFactorValue(
+  key: string,
+  val: number,
+  moneyFn: (v: number) => string
+): string {
+  if (key === 'log_amount_major' || key === 'log_prior_outstanding_major') {
+    const major = Math.max(0, Math.expm1(val));
+    return moneyFn(Math.round(major * 100));
+  }
+  if (key === 'prior_late_fraction') {
+    return `${(val * 100).toFixed(0)}%`;
+  }
+  if (key === 'payment_terms_days' || key === 'relationship_days') {
+    return `${Math.round(val)} days`;
+  }
+  if (key === 'prior_mean_delay_days') {
+    return `${val.toFixed(1)} days`;
+  }
+  if (key === 'prior_invoice_count' || key === 'prior_settled_count') {
+    return String(Math.round(val));
+  }
+  return formatNumber(val, 2);
+}
 
 type Metrics = {
   accuracy: number;
@@ -187,14 +231,21 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
     });
   }, [base]);
 
-  const filtered =
-    result?.predictions.filter((p) =>
-      `${p.customer} ${p.reference}`.toLowerCase().includes(query.toLowerCase())
-    ) ?? [];
+  const filtered = useMemo(
+    () =>
+      result?.predictions.filter((p) =>
+        `${p.customer} ${p.reference}`.toLowerCase().includes(query.toLowerCase())
+      ) ?? [],
+    [result, query]
+  );
 
-  const maxShap = model
-    ? Math.max(...model.global_shap.features.map((x) => x.mean_abs_shap), 1e-12)
-    : 1;
+  const maxShap = useMemo(
+    () =>
+      model
+        ? Math.max(...model.global_shap.features.map((x) => x.mean_abs_shap), 1e-12)
+        : 1,
+    [model]
+  );
 
   return (
     <section className="card-stack">
@@ -203,44 +254,71 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
         title={mode === 'simple' ? 'Payment Predictions' : 'AI Prediction Center & Models'}
         subtitle={
           mode === 'simple'
-            ? 'When are my customers likely to pay? Review expected settlement dates and late-payment risk for unpaid invoices.'
+            ? 'See which customers are likely to pay on time or late, and why.'
             : 'Train business-specific or research models on settled invoices, inspect SHAP explanations, and run multi-dataset benchmarks.'
         }
         actions={
           <>
-            {mode === 'research' && (
+            {(mode === 'research' || !model || result?.data_changed) && (
               <button
                 type="button"
+                className={mode === 'simple' && model ? 'secondary' : ''}
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
                     setResult(null);
                     setExplanation(null);
-                    setModel(await request<Model>(`${base}/train`, 'POST'));
+                    const trained = await request<Model>(`${base}/train`, 'POST');
+                    setModel(trained);
+                    try {
+                      setResult(await request<Result>(`${base}/predictions`));
+                    } catch {
+                      // Leave null if no open receivables
+                    }
                   })
                 }
               >
-                {model ? 'Train Business Model (new version)' : 'Train Business Model'}
+                {mode === 'simple'
+                  ? model
+                    ? 'Update AI with latest data'
+                    : 'Activate AI predictions'
+                  : model
+                    ? 'Train Business Model (new version)'
+                    : 'Train Business Model'}
               </button>
             )}
             <button
               type="button"
-              className={mode === 'simple' ? '' : 'secondary'}
+              className={mode === 'simple' && !result?.data_changed ? '' : 'secondary'}
               disabled={busy || !model}
               onClick={() => void run(getPredictions)}
             >
-              {mode === 'simple' ? 'Refresh predictions' : 'Generate predictions'}
+              {mode === 'simple' ? 'Refresh estimates' : 'Generate predictions'}
             </button>
           </>
         }
       />
 
       <HelpBox>
-        This page predicts which customers may pay late and estimates when unpaid invoices will be settled, based on historical customer payment patterns.{' '}
-        <TermTooltip
-          term="Late-payment probability"
-          definition="The model's estimated likelihood that a customer will pay after the due date — not a guarantee."
-        />
+        {mode === 'simple' ? (
+          <>
+            These estimates use past customer payment patterns to flag invoices that may arrive
+            late.{' '}
+            <TermTooltip
+              term="AI confidence estimate"
+              definition="The estimated chance that a customer pays after the due date, based on their history."
+            />
+          </>
+        ) : (
+          <>
+            This page predicts which customers may pay late and estimates when unpaid invoices will
+            be settled, based on historical customer payment patterns.{' '}
+            <TermTooltip
+              term="Late-payment probability"
+              definition="The model's estimated likelihood that a customer will pay after the due date — not a guarantee."
+            />
+          </>
+        )}
       </HelpBox>
 
       {mode === 'research' && (
@@ -276,29 +354,31 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
       )}
 
       {mode === 'research' && viewMode === 'experiments' && (
-        <ExperimentsWorkbench business={business} request={request} />
+        <Suspense fallback={<SkeletonCard lines={5} />}>
+          <ExperimentsWorkbench business={business} request={request} />
+        </Suspense>
       )}
 
       {mode === 'research' && viewMode === 'registry' && (
-        <ModelRegistry business={business} request={request} />
+        <Suspense fallback={<SkeletonCard lines={5} />}>
+          <ModelRegistry business={business} request={request} />
+        </Suspense>
       )}
 
       {(mode === 'simple' || viewMode === 'inference') && (
       <>
-      <Banner tone="neutral">
-        Issue-time models predict eventual settlement relative to due date using historical
-        information known at issuance. Unpaid invoices are censored, not labelled on time. For
-        invoices already overdue, lateness is observed (100%); expired issue-time dates are
-        replaced by conditional historical landmark estimates or explicit conservative policy
-        assumptions, not guaranteed receipts. Synthetic performance is not evidence of real-world
-        accuracy.
-      </Banner>
-
-      {busy && (
-        <Banner tone="mint" role="status">
-          Working… model training or inference may take longer than a standard request.
+      {mode === 'research' && (
+        <Banner tone="neutral">
+          Issue-time models predict eventual settlement relative to due date using historical
+          information known at issuance. Unpaid invoices are censored, not labelled on time. For
+          invoices already overdue, lateness is observed (100%); expired issue-time dates are
+          replaced by conditional historical landmark estimates or explicit conservative policy
+          assumptions, not guaranteed receipts. Synthetic performance is not evidence of real-world
+          accuracy.
         </Banner>
       )}
+
+      {busy && <SkeletonCard lines={4} />}
 
       {error && (
         <Banner tone="danger" role="alert">
@@ -309,28 +389,53 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
       {!model && !busy && (
         <EmptyState
           icon={<IconPredictions size={20} />}
-          title="No trained model available for this business"
+          title="AI payment estimates are not active yet"
           description={
             mode === 'simple'
-              ? 'Switch to Research Mode to train a model on your business history or select the synthetic demo business.'
+              ? 'Activate AI predictions above once your business has at least 20 days of invoice history (or try the sample demo business to see it in action).'
               : 'Select a synthetic demo business or collect sufficient settled invoices across chronological splits, then train a Business Model above.'
           }
         />
       )}
 
       {model && mode === 'simple' && (
-        <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-          <small>
-            Predictions are probability estimates, not guarantees. Active model: version {model.version} ({model.selected_classifier}).
-          </small>
-          <button
-            type="button"
-            className="secondary sm"
-            onClick={() => setShowTech((v) => !v)}
-          >
-            {showTech ? 'Hide technical details' : 'Show technical details'}
-          </button>
-        </div>
+        <AdvancedDisclosure
+          title="Advanced Insights — Model performance & technical details"
+          subtitle={`Active engine: ${model.selected_classifier} (v${model.version}) · Click to inspect accuracy, calibration, and feature drivers`}
+          badge={<Badge tone="mint">Test AUC {formatNumber(model.selected_calibrated_test.roc_auc)}</Badge>}
+        >
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <small>
+              Estimates are based on historical patterns at invoice issue time, not payment guarantees.
+            </small>
+            <button
+              type="button"
+              className="secondary sm"
+              onClick={() => setShowTech((v) => !v)}
+            >
+              {showTech ? 'Hide full model tables' : 'Show full model tables'}
+            </button>
+          </div>
+          {!showTech && (
+            <div className="metrics-grid">
+              <MetricCard
+                label="Accuracy"
+                value={formatPercent(model.selected_calibrated_test.accuracy)}
+                hint="Share of correct on-time vs. late estimates"
+              />
+              <MetricCard
+                label="Precision"
+                value={formatPercent(model.selected_calibrated_test.precision)}
+                hint="How often flagged invoices were truly late"
+              />
+              <MetricCard
+                label="Average timing error"
+                value={`${model.selected_regression_test.mae.toFixed(1)} days`}
+                hint="Typical difference from actual settlement date"
+              />
+            </div>
+          )}
+        </AdvancedDisclosure>
       )}
 
       {model && (mode === 'research' || showTech) && (
@@ -571,6 +676,72 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
         </>
       )}
 
+      {explanation && (
+        <Card
+          title={`${mode === 'simple' ? 'What influenced this result' : 'Invoice explanation'} · ${
+            result?.predictions.find((p) => p.invoice_id === explanation.invoice_id)
+              ?.reference ?? ''
+          }`}
+          subtitle={
+            mode === 'simple'
+              ? 'Top factors shaping this late-payment estimate. Red factors push risk higher; green factors support on-time payment.'
+              : `Model ${explanation.model_version} · ${explanation.scale}. Baseline: ${formatNumber(explanation.base_value)}. Positive values increase raw late-payment risk; negative values reduce it.`
+          }
+          actions={
+            <button
+              type="button"
+              className="secondary sm"
+              onClick={() => setExplanation(null)}
+            >
+              Close
+            </button>
+          }
+        >
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>{mode === 'simple' ? 'Factor' : 'Feature'}</th>
+                  <th className="num">{mode === 'simple' ? 'Observed value' : 'Feature value'}</th>
+                  <th className="num">{mode === 'simple' ? 'Impact on risk' : 'SHAP contribution'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {explanation.features.slice(0, mode === 'simple' ? 8 : undefined).map((f) => (
+                  <tr key={f.feature}>
+                    <td>{mode === 'simple' ? friendlyFactorName(f.feature) : formatLabel(f.feature)}</td>
+                    <td className="num">
+                      {mode === 'simple'
+                        ? friendlyFactorValue(f.feature, f.value, money)
+                        : formatNumber(f.value, 2)}
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          f.shap > 0
+                            ? 'var(--danger)'
+                            : f.shap < 0
+                              ? 'var(--positive)'
+                              : 'var(--text-muted)',
+                      }}
+                    >
+                      {mode === 'simple'
+                        ? f.shap > 0.01
+                          ? `Increases risk (+${formatNumber(f.shap, 2)})`
+                          : f.shap < -0.01
+                            ? `Reduces risk (${formatNumber(f.shap, 2)})`
+                            : 'Neutral'
+                        : `${f.shap >= 0 ? '+' : ''}${formatNumber(f.shap)}`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       {result && (
         <Card
           title="Collection priority & payment estimates"
@@ -593,8 +764,9 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
             )}
 
             <small>
-              Ordered by outstanding exposure × lateness indicator/probability × overdue urgency.
-              This is a review heuristic, not a guarantee of collection.
+              {mode === 'simple'
+                ? 'Sorted by urgency and amount at risk so you know which customers to follow up with first.'
+                : 'Ordered by outstanding exposure × lateness indicator/probability × overdue urgency. This is a review heuristic, not a guarantee of collection.'}
             </small>
 
             <div className="filter-bar">
@@ -631,9 +803,9 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
                         <th>Due date</th>
                         <th>Predicted payment date</th>
                         <th className="num">Est. delay</th>
-                        <th>Late-payment risk</th>
+                        <th>{mode === 'simple' ? 'AI confidence estimate' : 'Late-payment risk'}</th>
                         <th>Explanation</th>
-                        {(mode === 'research' || showTech) && <th>SHAP</th>}
+                        <th>{mode === 'simple' ? 'Drivers' : 'SHAP'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -641,10 +813,10 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
                         const risk = riskLabel(p);
                         const sourceTag =
                           p.collection_method === 'issue_time_model'
-                            ? 'ML estimate'
+                            ? mode === 'simple' ? 'AI estimate' : 'ML estimate'
                             : p.collection_method === 'matured_landmark'
-                              ? 'Historical fallback'
-                              : 'Contractual fallback';
+                              ? mode === 'simple' ? 'Past pattern' : 'Historical fallback'
+                              : mode === 'simple' ? 'Due-date basis' : 'Contractual fallback';
                         return (
                         <tr key={p.invoice_id}>
                           <td>{p.customer}</td>
@@ -667,7 +839,6 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
                             </Badge>
                           </td>
                           <td className="wrap-cell">{plainExplanation(p)}</td>
-                          {(mode === 'research' || showTech) && (
                           <td>
                             <button
                               type="button"
@@ -683,10 +854,9 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
                                 )
                               }
                             >
-                              Explain
+                              {mode === 'simple' ? 'Why?' : 'Explain'}
                             </button>
                           </td>
-                          )}
                         </tr>
                         );
                       })}
@@ -705,54 +875,6 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
         </Card>
       )}
 
-      {explanation && (
-        <Card
-          title={`Invoice explanation · ${
-            result?.predictions.find((p) => p.invoice_id === explanation.invoice_id)
-              ?.reference ?? ''
-          }`}
-          subtitle={`Model ${explanation.model_version} · ${explanation.scale}. Baseline: ${formatNumber(explanation.base_value)}. Positive values increase raw late-payment risk; negative values reduce it.`}
-          actions={
-            <button
-              type="button"
-              className="secondary sm"
-              onClick={() => setExplanation(null)}
-            >
-              Close explanation
-            </button>
-          }
-        >
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Feature</th>
-                  <th className="num">Feature value</th>
-                  <th className="num">SHAP contribution</th>
-                </tr>
-              </thead>
-              <tbody>
-                {explanation.features.map((f) => (
-                  <tr key={f.feature}>
-                    <td>{formatLabel(f.feature)}</td>
-                    <td className="num">{formatNumber(f.value)}</td>
-                    <td
-                      className="num"
-                      style={{
-                        color: f.shap > 0 ? 'var(--danger)' : 'var(--positive)',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {f.shap >= 0 ? '+' : ''}
-                      {formatNumber(f.shap)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
       </>
       )}
     </section>

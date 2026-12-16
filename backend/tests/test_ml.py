@@ -61,3 +61,17 @@ def test_saved_model_reuse_and_changed_data(setup):
     assert c.post(base+f"/invoices/{q['id']}/payments",json={'reference':'ML-TEST-SETTLEMENT','amount':q['outstanding'],'day':d}).status_code==201
     p2=c.get(url+'/predictions').json();assert p2['model_version']==m['version'] and p2['data_changed']
     assert q['id'] not in {x['invoice_id'] for x in p2['predictions']}
+
+def test_soft_voting_ensemble_picklable_and_shap_summary():
+    import io, joblib
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.ensemble import RandomForestClassifier
+    from app.experiments_core import SoftVotingEnsemble, _compute_shap_summary
+    rng=np.random.default_rng(7); x=rng.normal(size=(50,len(FEATURES))); y=(x[:,0]+0.5*x[:,1]>0).astype(int)
+    lr=LogisticRegression().fit(x,y); rf=RandomForestClassifier(n_estimators=10,random_state=7).fit(x,y)
+    ens=SoftVotingEnsemble([('Logistic Regression',lr),('Random Forest',rf)])
+    buf=io.BytesIO(); joblib.dump(ens,buf); buf.seek(0); loaded=joblib.load(buf)
+    probs=loaded.predict_proba(x[:5])
+    assert probs.shape==(5,2) and np.all((probs>=0)&(probs<=1))
+    summary=_compute_shap_summary(loaded,'Soft Voting Ensemble',x,x[:10],FEATURES)
+    assert len(summary['features'])==len(FEATURES) and any(f['mean_abs_shap']>0 for f in summary['features'])

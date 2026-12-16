@@ -409,10 +409,23 @@ def build_knowledge_representation(
         from .ml_core import prepare
 
         prep = prepare(parties, invoices, entries, as_of)
-        current = np.array([r['x'] for r in prep if r['outstanding'] > 0])
+        if bundle.get('schema') == 'issue-time-v2-monetary':
+            from .predictions import _business_v2_features
+            from .features_v2 import apply_preprocessor
+            open_ids = {str(r['id']) for r in prep if r['outstanding'] > 0}
+            feats_v2 = _business_v2_features(parties, invoices, entries, as_of, b.currency)
+            current = apply_preprocessor(
+                bundle['imputer'],
+                bundle['scaler'],
+                np.array([feats_v2[oid]['x'] for oid in open_ids if oid in feats_v2], dtype=float),
+            ) if open_ids else np.empty((0, len(bundle.get('feature_names', []))))
+            feat_names = bundle.get('feature_names', [])
+        else:
+            current = np.array([r['x'] for r in prep if r['outstanding'] > 0])
+            feat_names = FEATURES
         ref = np.asarray(bundle.get('drift_reference', bundle['background']))
-        if len(current) >= 10 and len(ref) >= 10:
-            for idx, fname in enumerate(FEATURES):
+        if len(current) >= 10 and len(ref) >= 10 and current.shape[1] == ref.shape[1]:
+            for idx, fname in enumerate(feat_names):
                 edges = np.unique(np.quantile(ref[:, idx], [0.2, 0.4, 0.6, 0.8]))
                 bins = np.r_[-np.inf, edges, np.inf]
                 a_hist = np.histogram(ref[:, idx], bins)[0] + 0.5

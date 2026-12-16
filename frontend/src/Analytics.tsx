@@ -215,7 +215,7 @@ export default function Analytics({ business, request }: Props) {
     <section className="card-stack">
       <PageHeader
         eyebrow="Historical Intelligence"
-        title="Data science & analytics"
+        title="Financial Analytics"
         subtitle="Cash movements reflect the selected date range; invoice aging and customer behaviour are cumulative through the end date."
         actions={
           <button

@@ -3,6 +3,7 @@ import type { RequestFn } from './api';
 import type { AppMode } from './types';
 import { IconDownload } from './components/Icons';
 import {
+  AdvancedDisclosure,
   Badge,
   Banner,
   Card,
@@ -10,6 +11,7 @@ import {
   MetricCard,
   PageHeader,
   Pagination,
+  SkeletonCard,
   TermTooltip,
 } from './components/ui';
 import { formatCompactNumber, formatLabel, formatMoney } from './utils/format';
@@ -86,6 +88,13 @@ const SCENARIO_COLORS: Record<string, string> = {
   stress: 'var(--danger)',
 };
 
+const SCENARIO_LABELS: Record<string, string> = {
+  baseline: 'Due-date schedule',
+  expected: 'AI expected',
+  optimistic: 'Faster payments (+7d)',
+  stress: 'Slow payments (-14d)',
+};
+
 export default function Forecast({ business, mode = 'simple', request }: Props) {
   const [h, setH] = useState(business.horizon ?? 30);
   const [data, setData] = useState<Result | null>(null);
@@ -146,7 +155,11 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
       <PageHeader
         eyebrow={mode === 'simple' ? 'Liquidity Outlook' : 'Forward Liquidity'}
         title={mode === 'simple' ? 'Cash Flow Forecast' : 'Cash flow forecasting'}
-        subtitle="Read-only projections combining recorded cash, open invoices, and standalone operating flows. Expected receipts are not guaranteed funding."
+        subtitle={
+          mode === 'simple'
+            ? 'See your projected daily bank balance by combining current cash, expected customer payments, supplier bills, and everyday expenses.'
+            : 'Read-only projections combining recorded cash, open invoices, and standalone operating flows. Expected receipts are not guaranteed funding.'
+        }
         actions={
           <button
             type="button"
@@ -155,25 +168,19 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
             onClick={download}
           >
             <IconDownload size={14} />
-            <span>Export forecast JSON</span>
+            <span>{mode === 'simple' ? 'Export JSON' : 'Export forecast JSON'}</span>
           </button>
         }
       />
 
-      <HelpBox title="What does this do?">
-        Answers <strong>&ldquo;Will my business run out of money?&rdquo;</strong> by combining your{' '}
-        current cash balance, expected customer payments, supplier bills, and recurring daily costs over{' '}
-        the next {h} days. Use{' '}
+      <HelpBox>
+        Answers <strong>&ldquo;Will my business run out of cash?&rdquo;</strong> over the next{' '}
+        {h} days by comparing expected income against upcoming bills and your{' '}
         <TermTooltip
-          term="Forecasting"
-          definition="Estimating future daily cash balances from recorded cash, open customer/supplier invoices, and past daily operating income and costs."
-        />{' '}
-        with a{' '}
-        <TermTooltip
-          term="Cash reserve"
-          definition="The minimum safety cash balance you never want your business account to drop below."
-        />{' '}
-        to spot shortages early.
+          term="safety reserve"
+          definition="The minimum cash cushion you prefer to keep in the bank at all times."
+        />
+        .
       </HelpBox>
 
       <Card>
@@ -196,11 +203,7 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
         </div>
       </Card>
 
-      {busy && (
-        <Banner tone="mint" role="status">
-          Calculating forecasts and chronological backtests…
-        </Banner>
-      )}
+      {busy && <SkeletonCard lines={4} />}
       {error && (
         <Banner tone="danger" role="alert">
           {error}
@@ -210,19 +213,26 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
       {data && s && (
         <>
           <div className="controls-row">
-            <Badge tone="neutral">{data.dataset_label}</Badge>
+            {mode === 'research' && <Badge tone="neutral">{data.dataset_label}</Badge>}
             <Badge tone="neutral">As of {data.as_of}</Badge>
             <Badge tone="neutral">{data.horizon} days</Badge>
-            <Badge tone={data.model_version ? 'mint' : 'warning'}>
-              {data.model_version ? `ML model v${data.model_version}` : 'No compatible ML model'}
+            <Badge tone={data.model_version ? 'mint' : 'neutral'}>
+              {data.model_version
+                ? mode === 'simple'
+                  ? 'AI payment timing active'
+                  : `ML model v${data.model_version}`
+                : mode === 'simple'
+                  ? 'Due-date estimate'
+                  : 'No compatible ML model'}
             </Badge>
           </div>
 
-          {data.warnings.map((w) => (
-            <Banner key={w} tone="warning">
-              {w}
-            </Banner>
-          ))}
+          {mode === 'research' &&
+            data.warnings.map((w) => (
+              <Banner key={w} tone="warning">
+                {w}
+              </Banner>
+            ))}
 
           {data.collection.length === 0 &&
             data.history.length === 0 &&
@@ -245,31 +255,26 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
 
           <Card
             title={mode === 'simple' ? 'Cash projection & scenarios' : 'Scenario comparison'}
-            subtitle="Baseline uses contractual windows; expected uses ML where available; optimistic accelerates receipts 7 days; stress delays receipts 14 days and halves weights."
+            subtitle={
+              mode === 'simple'
+                ? 'Compare normal expectations against faster or slower customer collections.'
+                : 'Baseline uses contractual windows; expected uses ML where available; optimistic accelerates receipts 7 days; stress delays receipts 14 days and halves weights.'
+            }
             actions={
               <div className="controls-row">
                 <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <span>Inspect scenario</span>
+                  <span>Scenario</span>
                   <select
                     value={scenario}
                     onChange={(e) => setScenario(e.target.value)}
                   >
                     {Object.keys(data.scenarios).map((k) => (
                       <option key={k} value={k}>
-                        {k}
+                        {mode === 'simple' ? (SCENARIO_LABELS[k] ?? k) : k}
                       </option>
                     ))}
                   </select>
                 </label>
-                {mode === 'simple' && (
-                  <button
-                    type="button"
-                    className="secondary sm"
-                    onClick={() => setShowTech((v) => !v)}
-                  >
-                    {showTech ? 'Hide technical details' : 'Show technical details'}
-                  </button>
-                )}
               </div>
             }
           >
@@ -482,7 +487,7 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
                     {Object.entries(data.scenarios).map(([k, v]) => (
                       <tr key={k}>
                         <td>
-                          {k}{' '}
+                          {mode === 'simple' ? (SCENARIO_LABELS[k] ?? k) : k}{' '}
                           {k === scenario && <Badge tone="mint">Active</Badge>}
                         </td>
                         <td className="num">{money(v.invoice_receipts)}</td>
@@ -545,7 +550,7 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
           </Card>
           )}
 
-          <Card title={`Daily projected ledger · ${scenario}`}>
+          <Card title={`Daily projected ledger · ${mode === 'simple' ? (SCENARIO_LABELS[scenario] ?? scenario) : scenario}`}>
             <div className="table-scroll">
               <table>
                 <thead>
@@ -580,6 +585,7 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
             </div>
           </Card>
 
+          {mode === 'research' ? (
           <Card
             title="Expected collection allocation"
             subtitle={`Outstanding ${money(data.total_receivable)} · Payables due in horizon ${money(data.payable_in_horizon)} of ${money(data.total_payable)}. Unallocated amounts remain outstanding; they are not written off.`}
@@ -614,6 +620,58 @@ export default function Forecast({ business, mode = 'simple', request }: Props) 
               onPageChange={setPage}
             />
           </Card>
+          ) : (
+            <AdvancedDisclosure
+              title="Advanced Insights — Forecast methodology & invoice allocation"
+              subtitle="Detailed time-series backtest scores, warnings, and per-invoice horizon breakdown"
+            >
+              {data.warnings.map((w) => (
+                <Banner key={w} tone="warning">
+                  {w}
+                </Banner>
+              ))}
+              {Object.entries(data.models).map(([k, v]) => (
+                <div key={k} className="card-stack">
+                  <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+                    <h4>
+                      {k === 'inflow' ? 'Operating income model' : 'Operating expense model'}:{' '}
+                      <Badge tone="mint">{v.selected}</Badge>
+                    </h4>
+                    <small>History {v.history_days} days</small>
+                  </div>
+                </div>
+              ))}
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Estimate basis</th>
+                      <th className="num">Outstanding</th>
+                      <th className="num">Expected in window</th>
+                      <th className="num">Beyond window</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.collection.slice(page * 25, page * 25 + 25).map((c) => (
+                      <tr key={c.invoice_id}>
+                        <td>{c.reference}</td>
+                        <td>{formatLabel(c.method)}</td>
+                        <td className="num">{money(c.outstanding)}</td>
+                        <td className="num">{money(c.expected_in_horizon)}</td>
+                        <td className="num">{money(c.unallocated)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                totalItems={data.collection.length}
+                onPageChange={setPage}
+              />
+            </AdvancedDisclosure>
+          )}
         </>
       )}
     </section>

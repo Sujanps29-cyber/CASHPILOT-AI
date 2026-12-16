@@ -26,13 +26,16 @@ export function BrandMark({ size = 24 }: IconProps) {
         width="24"
         height="24"
         rx="7"
-        fill="var(--surface)"
-        stroke="var(--border-strong)"
-        strokeWidth="1.5"
+        fill="var(--primary)"
       />
-      <circle cx="14" cy="14" r="7" stroke="var(--primary)" strokeWidth="2.2" />
-      <path d="M14 14L18.5 9.5" stroke="var(--primary-text)" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="19.5" cy="8.5" r="2.3" fill="var(--secondary)" />
+      <path
+        d="M8.5 17.5L12.5 13.5L15.5 16L19.8 10.5"
+        stroke="#FFFFFF"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="19.8" cy="10.5" r="2.1" fill="#34D399" />
     </svg>
   );
 }
@@ -288,6 +291,49 @@ export function IconChevronRight({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>
       <path d="M9 18l6-6-6-6" />
+    </svg>
+  );
+}
+
+export function IconChevronDown({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+export function IconSparkles({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z" />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+    </svg>
+  );
+}
+
+export function IconArrowUpRight({ size = 15, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M7 17L17 7" />
+      <path d="M8 7h9v9" />
+    </svg>
+  );
+}
+
+export function IconArrowDownRight({ size = 15, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M7 7l10 10" />
+      <path d="M17 8v9H8" />
+    </svg>
+  );
+}
+
+export function IconShield({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 3l7.5 3.5V12c0 4.6-3.2 8.2-7.5 9.5C7.7 20.2 4.5 16.6 4.5 12V6.5L12 3z" />
     </svg>
   );
 }

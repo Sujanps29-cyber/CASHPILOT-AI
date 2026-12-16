@@ -3,6 +3,7 @@ import type { RequestFn } from './api';
 import type { AppMode } from './types';
 import { IconDownload, IconTwin } from './components/Icons';
 import {
+  AdvancedDisclosure,
   Badge,
   Banner,
   Card,
@@ -11,14 +12,24 @@ import {
   MetricCard,
   PageHeader,
   Pagination,
+  SkeletonCard,
   TermTooltip,
 } from './components/ui';
 import { addDaysISO, formatLabel, formatMoney } from './utils/format';
 
 type Props = {
-  business: { id: number; currency: string; horizon: number };
+  business: { id: number; currency: string; horizon: number; reserve?: number; opening_balance?: number };
   mode?: AppMode;
   request: RequestFn;
+};
+
+const TWIN_METRIC_LABELS: Record<string, string> = {
+  closing_balance: 'Closing cash balance',
+  minimum_balance: 'Lowest cash point',
+  reserve_gap: 'Shortfall below reserve',
+  funding_gap: 'Cash needed (below zero)',
+  assumed_receipts: 'Projected incoming cash',
+  eligible_total: 'Supplier bills due',
 };
 
 type A = {
@@ -129,28 +140,28 @@ const SLIDERS: {
 }[] = [
   {
     k: 'receipt_percent',
-    label: 'Receipt assumption (shared with baseline)',
+    label: 'Customer payment reliability',
     min: 0,
     max: 100,
     unit: '%',
   },
   {
     k: 'collection_recovery_percent',
-    label: 'Scenario collection recovery multiplier',
+    label: 'Expected collection recovery rate',
     min: 0,
     max: 100,
     unit: '%',
   },
   {
     k: 'collection_delay',
-    label: 'Delay all invoice collections',
+    label: 'Delay all customer payments',
     min: 0,
     max: 90,
     unit: ' days',
   },
   {
     k: 'revenue_change',
-    label: 'Standalone operating receipts change',
+    label: 'Other operating income change',
     min: -100,
     max: 100,
     unit: '%',
@@ -164,14 +175,14 @@ const SLIDERS: {
   },
   {
     k: 'supplier_deadline_shift',
-    label: 'Supplier deadline shift',
+    label: 'Supplier due-date shift',
     min: -30,
     max: 30,
     unit: ' days',
   },
   {
     k: 'major_delay',
-    label: 'Extra delay for largest customer exposure',
+    label: 'Extra delay from top customer',
     min: 0,
     max: 90,
     unit: ' days',
@@ -188,7 +199,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
   const [algorithm, setAlgorithm] = useState('CBC MILP');
   const [page, setPage] = useState(0);
   const [comparison, setComparison] = useState<Run | null>(null);
-  const [showTech, setShowTech] = useState(false);
+  const [staleAssumptions, setStaleAssumptions] = useState(false);
 
   const base = `/business/${business.id}/twin`;
   const money = (n: number | null | undefined) => formatMoney(n, business.currency);
@@ -212,35 +223,42 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
 
   function change<K extends keyof A>(k: K, v: A[K]) {
     setA((old) => ({ ...old, [k]: v }));
-    setRun(null);
+    if (run) setStaleAssumptions(true);
     setPage(0);
   }
 
   function preset(k: string) {
     const d = defaults(a.horizon);
+    const refEmergency =
+      business.reserve && business.reserve > 0
+        ? Math.max(5000, Math.round(business.reserve * 0.25))
+        : 250000;
+    const refOpening =
+      business.opening_balance && business.opening_balance > 0
+        ? Math.round(business.opening_balance * 0.5)
+        : 500000;
     if (k === 'delays') d.collection_delay = 21;
     if (k === 'downturn') {
       d.revenue_change = -30;
       d.collection_recovery_percent = 70;
     }
-    if (k === 'emergency') d.emergency_cost = 2500000;
+    if (k === 'emergency') d.emergency_cost = refEmergency;
     if (k === 'pressure') d.supplier_deadline_shift = -14;
     if (k === 'combined') {
-      d.opening_override = 50000000;
+      d.opening_override = refOpening;
       d.collection_delay = 30;
       d.collection_recovery_percent = 0;
-      d.emergency_cost = 2500000;
+      d.emergency_cost = refEmergency;
       d.expense_change = 20;
     }
     setA(d);
-    setRun(null);
+    setStaleAssumptions(Boolean(run));
     setPage(0);
   }
 
   function simulate(save: boolean) {
     void action(async () => {
       if (save && !name.trim()) throw new Error('Enter a scenario name');
-      setRun(null);
       setPage(0);
       setRun(
         await request<Run>(`${base}/simulate`, 'POST', {
@@ -248,6 +266,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
           save_name: save ? name.trim() : null,
         })
       );
+      setStaleAssumptions(false);
       await refresh();
     });
   }
@@ -595,39 +614,42 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
         )}
       </Card>
 
+      {busy && <SkeletonCard lines={4} />}
       {run && (
         <>
+          {staleAssumptions && (
+            <Banner tone="warning">
+              Assumptions updated above. Click <strong>Run simulation</strong> to refresh these results.
+            </Banner>
+          )}
           <Card
-            title={mode === 'simple' ? 'Normal vs Simulated outcome' : 'Baseline versus scenario'}
-            subtitle={`${run.dataset_label} · as of ${run.as_of} · model ${run.model_version ?? 'contractual fallback'} · largest customer exposure: ${run.major_customer ?? 'None'}`}
+            title={mode === 'simple' ? 'Normal vs. Simulated outcome' : 'Baseline versus scenario'}
+            subtitle={
+              mode === 'simple'
+                ? `As of ${run.as_of} · Top customer exposure: ${run.major_customer ?? 'None'}`
+                : `${run.dataset_label} · as of ${run.as_of} · model ${run.model_version ?? 'contractual fallback'} · largest customer exposure: ${run.major_customer ?? 'None'}`
+            }
             actions={
-              <div className="controls-row">
-                <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <span>Inspect algorithm</span>
-                  <select
-                    value={algorithm}
-                    onChange={(e) => {
-                      setAlgorithm(e.target.value);
-                      setPage(0);
-                    }}
-                  >
-                    {['FIFO', 'Greedy', 'CBC MILP'].map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {mode === 'simple' && (
-                  <button
-                    type="button"
-                    className="secondary sm"
-                    onClick={() => setShowTech((v) => !v)}
-                  >
-                    {showTech ? 'Hide solver comparison' : 'Show solver comparison'}
-                  </button>
-                )}
-              </div>
+              mode === 'research' ? (
+                <div className="controls-row">
+                  <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <span>Inspect algorithm</span>
+                    <select
+                      value={algorithm}
+                      onChange={(e) => {
+                        setAlgorithm(e.target.value);
+                        setPage(0);
+                      }}
+                    >
+                      {['FIFO', 'Greedy', 'CBC MILP'].map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : undefined
             }
           >
             <div className="card-stack">
@@ -805,7 +827,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
                       ] as const
                     ).map((k) => (
                       <tr key={k}>
-                        <td>{formatLabel(k)}</td>
+                        <td>{mode === 'simple' ? (TWIN_METRIC_LABELS[k] ?? formatLabel(k)) : formatLabel(k)}</td>
                         <td className="num">{money(run.baseline[k])}</td>
                         <td className="num">{money(run.scenario[k])}</td>
                       </tr>
@@ -816,7 +838,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
             </div>
           </Card>
 
-          {(mode === 'research' || showTech) && (
+          {mode === 'research' ? (
           <Card
             title="Optimization comparison"
             subtitle={`Selected algorithm secondary status: ${selected?.secondary_status ?? '—'}. Primary optimality does not imply the lateness tie-break was proven optimal.`}
@@ -923,6 +945,62 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
               </small>
             </div>
           </Card>
+          ) : (
+            <AdvancedDisclosure
+              title="Advanced Insights — Solver comparison & schedule changes"
+              subtitle="Inspect how FIFO, Greedy, and optimal scheduling behave under this stress scenario"
+            >
+              <div className="controls-row">
+                <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <span>Inspect solver</span>
+                  <select
+                    value={algorithm}
+                    onChange={(e) => {
+                      setAlgorithm(e.target.value);
+                      setPage(0);
+                    }}
+                  >
+                    {['FIFO', 'Greedy', 'CBC MILP'].map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Case</th>
+                      <th>Method</th>
+                      <th>Status</th>
+                      <th className="num">Deferred</th>
+                      <th className="num">Lowest cash</th>
+                      <th className="num">Funding gap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(['baseline', 'scenario'] as const).flatMap((k) =>
+                      run[k].results.map((res) => (
+                        <tr key={k + res.algorithm}>
+                          <td>{k === 'baseline' ? 'Normal' : 'Simulated'}</td>
+                          <td>{res.algorithm}</td>
+                          <td>
+                            <Badge tone={res.feasible ? 'positive' : 'danger'}>
+                              {res.status}
+                            </Badge>
+                          </td>
+                          <td className="num">{money(res.deferred)}</td>
+                          <td className="num">{money(res.minimum_balance)}</td>
+                          <td className="num">{money(res.funding_gap)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </AdvancedDisclosure>
           )}
 
           {comparison && (
@@ -969,15 +1047,30 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
             </Card>
           )}
 
-          <Card title="Assumptions and limitations">
-            <div className="card-stack">
-              {run.warnings.map((w) => (
-                <Banner key={w} tone="neutral">
-                  {w}
-                </Banner>
-              ))}
-            </div>
-          </Card>
+          {mode === 'research' ? (
+            <Card title="Assumptions and limitations">
+              <div className="card-stack">
+                {run.warnings.map((w) => (
+                  <Banner key={w} tone="neutral">
+                    {w}
+                  </Banner>
+                ))}
+              </div>
+            </Card>
+          ) : (
+            <AdvancedDisclosure
+              title="Simulation notes & assumptions"
+              subtitle="How baseline and shock assumptions are applied"
+            >
+              <div className="card-stack">
+                {run.warnings.map((w) => (
+                  <Banner key={w} tone="neutral">
+                    {w}
+                  </Banner>
+                ))}
+              </div>
+            </AdvancedDisclosure>
+          )}
         </>
       )}
     </section>

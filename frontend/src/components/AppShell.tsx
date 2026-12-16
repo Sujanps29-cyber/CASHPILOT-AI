@@ -166,7 +166,6 @@ export function AppHeader({
             <div className="header-context">
               <span className="header-business-name">{activeBusiness.name}</span>
               <Badge tone="neutral">{activeBusiness.currency}</Badge>
-              <Badge tone="mint">ID #{activeBusiness.id}</Badge>
             </div>
           </>
         )}
@@ -174,14 +173,14 @@ export function AppHeader({
 
       <div className="header-right">
         {user && (
-          <div className="mode-switch" role="group" aria-label="Application mode">
+          <div className="mode-switch" role="group" aria-label="Workspace view mode">
             <button
               type="button"
               className={`mode-btn ${mode === 'simple' ? 'active' : ''}`}
               aria-pressed={mode === 'simple'}
               onClick={() => onSetMode('simple')}
             >
-              Simple
+              Standard
             </button>
             <button
               type="button"
@@ -202,7 +201,7 @@ export function AppHeader({
           title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
         >
           {theme === 'light' ? <IconMoon size={14} /> : <IconSun size={14} />}
-          <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
+          <span className="hide-xs">{theme === 'light' ? 'Dark' : 'Light'}</span>
         </button>
 
         {user && (
@@ -215,9 +214,10 @@ export function AppHeader({
               className="secondary sm"
               disabled={busy}
               onClick={onSignOut}
+              aria-label="Sign out"
             >
               <IconLogOut size={14} />
-              <span>Sign out</span>
+              <span className="hide-xs">Sign out</span>
             </button>
           </>
         )}
@@ -385,14 +385,14 @@ export function WorkspaceSidebar({
             <div className="sidebar-section">
               <button
                 type="button"
-                className="secondary sm"
+                className="secondary sm sidebar-mode-btn"
                 style={{ width: '100%', justifyContent: 'center' }}
                 onClick={() => {
                   onToggleMode();
                   onCloseMobile();
                 }}
               >
-                {mode === 'simple' ? 'Switch to Research Mode' : 'Switch to Simple Mode'}
+                {mode === 'simple' ? 'Switch to Research Mode' : 'Switch to Standard Mode'}
               </button>
             </div>
           </>

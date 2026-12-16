@@ -3,11 +3,13 @@ from collections import defaultdict
 from datetime import date, timedelta, datetime, timezone
 import hashlib, json, math
 import numpy as np
-from sklearn.linear_model import LogisticRegression, LinearRegression
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.pipeline import make_pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import KFold, StratifiedKFold
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import (accuracy_score, precision_score, recall_score, f1_score, roc_auc_score,
+from sklearn.metrics import (accuracy_score, average_precision_score, precision_score, recall_score, f1_score, roc_auc_score,
     confusion_matrix, brier_score_loss, mean_absolute_error, mean_squared_error, median_absolute_error)
 from xgboost import XGBClassifier, XGBRegressor
 import sklearn, xgboost, joblib, shap
@@ -60,9 +62,9 @@ def partition(rows,as_of):
     return groups,meta
 
 def arrays(group):return np.asarray([r['x'] for r in group],dtype=float),np.asarray([r['delay'] for r in group],dtype=float)
-def class_metrics(y,p):
-    pred=p>=.5
-    return dict(accuracy=float(accuracy_score(y,pred)),precision=float(precision_score(y,pred,zero_division=0)),recall=float(recall_score(y,pred,zero_division=0)),f1=float(f1_score(y,pred,zero_division=0)),roc_auc=float(roc_auc_score(y,p)),brier=float(brier_score_loss(y,p)),confusion_matrix=confusion_matrix(y,pred,labels=[False,True]).tolist())
+def class_metrics(y,p,threshold=.5):
+    pred=p>=threshold
+    return dict(accuracy=float(accuracy_score(y,pred)),precision=float(precision_score(y,pred,zero_division=0)),recall=float(recall_score(y,pred,zero_division=0)),f1=float(f1_score(y,pred,zero_division=0)),roc_auc=float(roc_auc_score(y,p)) if len(np.unique(y))>=2 else 0.5,pr_auc=float(average_precision_score(y,p)) if len(np.unique(y))>=2 else float(np.mean(y)),brier=float(brier_score_loss(y,p)),confusion_matrix=confusion_matrix(y,pred,labels=[False,True]).tolist())
 def reg_metrics(y,p):return dict(mae=float(mean_absolute_error(y,p)),rmse=float(np.sqrt(mean_squared_error(y,p))),median_ae=float(median_absolute_error(y,p)))
 def logit(p):
     p=np.clip(p,1e-6,1-1e-6);return np.log(p/(1-p)).reshape(-1,1)
@@ -70,26 +72,128 @@ def calibrated(bundle,x):
     mask=bundle.get('feature_mask'); x=x[:,mask] if mask is not None else x
     return bundle['calibrator'].predict_proba(logit(bundle['classifier'].predict_proba(x)[:,1]))[:,1]
 
+def _cv_tune_classifier(xt, yt, candidates):
+    y_bin = (yt > 0).astype(int)
+    pos = int(np.sum(y_bin == 1))
+    neg = int(np.sum(y_bin == 0))
+    n_splits = min(3, pos, neg)
+    best_cfg = candidates[0]
+    best_score = (-1.0, -1.0)
+    if n_splits >= 2:
+        skf = StratifiedKFold(n_splits=n_splits, shuffle=False)
+        for label, builder in candidates:
+            aucs, briers = [], []
+            for tr_i, va_i in skf.split(xt, y_bin):
+                m = builder()
+                m.fit(xt[tr_i], y_bin[tr_i])
+                p = m.predict_proba(xt[va_i])[:, 1]
+                if len(np.unique(y_bin[va_i])) >= 2:
+                    aucs.append(float(roc_auc_score(y_bin[va_i], p)))
+                briers.append(float(brier_score_loss(y_bin[va_i], p)))
+            score = (float(np.mean(aucs)) if aucs else 0.5, -float(np.mean(briers)))
+            if score > best_score:
+                best_score = score
+                best_cfg = (label, builder)
+    model = best_cfg[1]()
+    model.fit(xt, y_bin)
+    return model, best_cfg[0], round(best_score[0], 4) if best_score[0] >= 0 else None
+
+
+def _cv_tune_regressor(xt, yt, candidates):
+    n_splits = min(3, len(xt) // 10)
+    best_cfg = candidates[0]
+    best_mae = float('inf')
+    if n_splits >= 2:
+        kf = KFold(n_splits=n_splits, shuffle=False)
+        for label, builder in candidates:
+            maes = []
+            for tr_i, va_i in kf.split(xt):
+                m = builder()
+                m.fit(xt[tr_i], yt[tr_i])
+                maes.append(float(mean_absolute_error(yt[va_i], m.predict(xt[va_i]))))
+            mae = float(np.mean(maes))
+            if mae < best_mae:
+                best_mae = mae
+                best_cfg = (label, builder)
+    model = best_cfg[1]()
+    model.fit(xt, yt)
+    return model, best_cfg[0], round(best_mae, 4) if math.isfinite(best_mae) else None
+
+
 def train(rows,as_of):
     groups,split=partition(rows,as_of);(xt,yt),(xv,yv),(xs,ys)=map(arrays,groups)
-    classifiers={'Logistic Regression':make_pipeline(StandardScaler(),LogisticRegression(max_iter=1000,random_state=42)), 'Random Forest':RandomForestClassifier(n_estimators=100,min_samples_leaf=5,random_state=42,n_jobs=1), 'XGBoost':XGBClassifier(n_estimators=80,max_depth=3,learning_rate=.07,random_state=42,n_jobs=1,eval_metric='logloss')}
-    regressors={'Linear Regression':make_pipeline(StandardScaler(),LinearRegression()),'Random Forest':RandomForestRegressor(n_estimators=100,min_samples_leaf=5,random_state=42,n_jobs=1),'XGBoost':XGBRegressor(n_estimators=80,max_depth=3,learning_rate=.07,random_state=42,n_jobs=1)}
-    cm={};rm={}
-    for name,m in classifiers.items():
-        m.fit(xt,yt>0);cm[name]={'validation':class_metrics(yv>0,m.predict_proba(xv)[:,1])}
-    for name,m in regressors.items():
-        m.fit(xt,yt);rm[name]={'validation':reg_metrics(yv,m.predict(xv))}
-    cn=max(cm,key=lambda k:(cm[k]['validation']['f1'],-cm[k]['validation']['brier']))
+    y_tr_bin=yt>0
+    pos=max(1,int(np.sum(y_tr_bin)));neg=max(1,int(np.sum(~y_tr_bin)))
+    pos_weight=float(np.clip(neg/pos,0.5,5.0))
+
+    clf_grids={
+        'Logistic Regression':[
+            ('C=0.25',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),LogisticRegression(C=0.25,max_iter=1000,random_state=42))),
+            ('C=1.0',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),LogisticRegression(C=1.0,max_iter=1000,random_state=42))),
+            ('C=2.0',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),LogisticRegression(C=2.0,max_iter=1000,random_state=42))),
+            ('C=1.0,balanced',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),LogisticRegression(C=1.0,class_weight='balanced',max_iter=1000,random_state=42))),
+        ],
+        'Random Forest':[
+            ('depth=6,leaf=5',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestClassifier(n_estimators=120,max_depth=6,min_samples_leaf=5,random_state=42,n_jobs=1))),
+            ('depth=10,leaf=3,bal',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestClassifier(n_estimators=120,max_depth=10,min_samples_leaf=3,class_weight='balanced_subsample',random_state=42,n_jobs=1))),
+            ('depth=None,leaf=5',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestClassifier(n_estimators=120,min_samples_leaf=5,random_state=42,n_jobs=1))),
+        ],
+        'XGBoost':[
+            ('depth=2,lr=0.06',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBClassifier(n_estimators=100,max_depth=2,learning_rate=.06,subsample=.85,colsample_bytree=.85,reg_lambda=2.0,random_state=42,n_jobs=1,eval_metric='logloss'))),
+            ('depth=3,lr=0.06',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBClassifier(n_estimators=100,max_depth=3,learning_rate=.06,subsample=.85,colsample_bytree=.85,reg_lambda=2.0,random_state=42,n_jobs=1,eval_metric='logloss'))),
+            ('depth=3,lr=0.06,bal',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBClassifier(n_estimators=100,max_depth=3,learning_rate=.06,scale_pos_weight=pos_weight,subsample=.85,colsample_bytree=.85,reg_lambda=2.0,random_state=42,n_jobs=1,eval_metric='logloss'))),
+            ('depth=4,lr=0.05',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBClassifier(n_estimators=110,max_depth=4,learning_rate=.05,subsample=.85,colsample_bytree=.85,reg_lambda=3.0,random_state=42,n_jobs=1,eval_metric='logloss'))),
+        ],
+    }
+    reg_grids={
+        'Linear Regression':[
+            ('Ridge(alpha=1)',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),Ridge(alpha=1.0))),
+            ('Ridge(alpha=5)',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),Ridge(alpha=5.0))),
+            ('Ridge(alpha=15)',lambda:make_pipeline(SimpleImputer(strategy='median'),StandardScaler(),Ridge(alpha=15.0))),
+        ],
+        'Random Forest':[
+            ('depth=6,leaf=8',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestRegressor(n_estimators=120,max_depth=6,min_samples_leaf=8,random_state=42,n_jobs=1))),
+            ('depth=10,leaf=5',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestRegressor(n_estimators=120,max_depth=10,min_samples_leaf=5,random_state=42,n_jobs=1))),
+            ('depth=None,leaf=5',lambda:make_pipeline(SimpleImputer(strategy='median'),RandomForestRegressor(n_estimators=120,min_samples_leaf=5,random_state=42,n_jobs=1))),
+        ],
+        'XGBoost':[
+            ('depth=2,lr=0.06,l2=2',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBRegressor(n_estimators=100,max_depth=2,learning_rate=.06,subsample=.85,colsample_bytree=.85,reg_lambda=2.0,random_state=42,n_jobs=1))),
+            ('depth=3,lr=0.06,l2=3',lambda:make_pipeline(SimpleImputer(strategy='median'),XGBRegressor(n_estimators=100,max_depth=3,learning_rate=.06,subsample=.85,colsample_bytree=.85,reg_lambda=3.0,random_state=42,n_jobs=1))),
+        ],
+    }
+
+    # Chronologically split validation cohort into selection vs calibration halves when large enough to avoid reuse bias.
+    mid=len(xv)//2
+    if len(xv)>=16 and len(np.unique(yv[:mid]>0))>=2 and len(np.unique(yv[mid:]>0))>=2:
+        xv_sel,yv_sel,xv_cal,yv_cal=xv[:mid],yv[:mid],xv[mid:],yv[mid:]
+        cal_split_mode='chronological_validation_holdout'
+    else:
+        xv_sel,yv_sel,xv_cal,yv_cal=xv,yv,xv,yv
+        cal_split_mode='shared_small_validation'
+
+    classifiers={};regressors={};cm={};rm={}
+    for name,cands in clf_grids.items():
+        m,cfg,cv_auc=_cv_tune_classifier(xt,yt,cands)
+        classifiers[name]=m
+        cm[name]={'validation':class_metrics(yv_sel>0,m.predict_proba(xv_sel)[:,1]),'best_params':cfg,'cv_roc_auc':cv_auc}
+    for name,cands in reg_grids.items():
+        m,cfg,cv_mae=_cv_tune_regressor(xt,yt,cands)
+        regressors[name]=m
+        rm[name]={'validation':reg_metrics(yv_sel,m.predict(xv_sel)),'best_params':cfg,'cv_mae':cv_mae}
+
+    cn=max(cm,key=lambda k:(cm[k]['validation']['roc_auc'],-cm[k]['validation']['brier']))
     rn=min(rm,key=lambda k:rm[k]['validation']['mae'])
     clf=classifiers[cn];reg=regressors[rn]
-    # Validation reused for selection and sigmoid calibration; held-out test is never fitted.
-    cal=LogisticRegression(random_state=42).fit(logit(clf.predict_proba(xv)[:,1]),yv>0)
-    residual=yv-reg.predict(xv);lo,hi=np.quantile(residual,[.1,.9])
-    bundle=dict(schema=SCHEMA,classifier=clf,regressor=reg,calibrator=cal,classification_name=cn,regression_name=rn,background=xt[:min(100,len(xt))],residual_bounds=(float(lo),float(hi)))
+
+    cal=LogisticRegression(random_state=42).fit(logit(clf.predict_proba(xv_cal)[:,1]),yv_cal>0)
+    p_cal_check=cal.predict_proba(logit(clf.predict_proba(xv_cal)[:,1]))[:,1]
+    best_thresh=float(max(np.linspace(.20,.80,25),key=lambda t:(f1_score(yv_cal>0,p_cal_check>=t,zero_division=0),-abs(t-.5))))
+    residual=yv_cal-reg.predict(xv_cal);lo,hi=np.quantile(residual,[.1,.9])
+    bundle=dict(schema=SCHEMA,classifier=clf,regressor=reg,calibrator=cal,classification_name=cn,regression_name=rn,decision_threshold=best_thresh,background=xt[:min(100,len(xt))],drift_reference=xt[:min(2000,len(xt))],residual_bounds=(float(lo),float(hi)))
     for name,m in classifiers.items():cm[name]['test']=class_metrics(ys>0,m.predict_proba(xs)[:,1])
     for name,m in regressors.items():rm[name]['test']=reg_metrics(ys,m.predict(xs))
     p=calibrated(bundle,xs);pred=reg.predict(xs)
-    meta=dict(schema=SCHEMA,features=FEATURES,seed=42,split=split,classification=cm,regression=rm,selected_classifier=cn,selected_regressor=rn,selected_calibrated_test=class_metrics(ys>0,p),selected_regression_test=reg_metrics(ys,pred),interval_coverage=float(np.mean((ys>=pred+lo)&(ys<=pred+hi))),residual_bounds=[float(lo),float(hi)],data_hash=fingerprint(rows),trained_at=datetime.now(timezone.utc).isoformat(),versions=versions())
+    meta=dict(schema=SCHEMA,features=FEATURES,seed=42,split=split,calibration_mode=cal_split_mode,decision_threshold=round(best_thresh,4),classification=cm,regression=rm,selected_classifier=cn,selected_regressor=rn,selected_calibrated_test=class_metrics(ys>0,p,threshold=best_thresh),selected_regression_test=reg_metrics(ys,pred),interval_coverage=float(np.mean((ys>=pred+lo)&(ys<=pred+hi))),residual_bounds=[float(lo),float(hi)],data_hash=fingerprint(rows),trained_at=datetime.now(timezone.utc).isoformat(),versions=versions())
     meta['baselines']={'always_majority_class':class_metrics(ys>0,np.full(len(ys),float(np.mean(yt>0)>=.5))),'due_date_regression':reg_metrics(ys,np.zeros(len(ys)))}
     # Reliability diagram bins; empty bins omitted.
     meta['calibration_bins']=[{'count':int(mask.sum()),'mean_probability':float(p[mask].mean()),'observed_fraction':float((ys[mask]>0).mean())} for j in range(5) if (mask:=((p>=j/5)&(p<((j+1)/5 if j<4 else 1.000001)))).any()]
@@ -101,12 +205,21 @@ def versions():return {'sklearn':sklearn.__version__,'xgboost':xgboost.__version
 def explain(bundle,x):
     m=bundle['classifier'];name=bundle['classification_name'];bg=bundle['background'];mask=bundle.get('feature_mask')
     if mask is not None:x=x[:,mask];bg=bg[:,mask]
-    if name=='Logistic Regression':
-        scaler=m[0]; expl=shap.LinearExplainer(m[1],scaler.transform(bg));values=expl(scaler.transform(x));scale='raw log-odds (before calibration)'
-    elif name=='Random Forest':
-        expl=shap.TreeExplainer(m);values=expl(x);scale='uncalibrated probability'
+    if isinstance(m,Pipeline):
+        est=m[-1]
+        if len(m)>1:
+            prep=m[:-1]
+            x_t=prep.transform(x);bg_t=prep.transform(bg)
+        else:
+            x_t=x;bg_t=bg
     else:
-        expl=shap.TreeExplainer(m);values=expl(x);scale='raw log-odds (before calibration)'
+        est=m;x_t=x;bg_t=bg
+    if name=='Logistic Regression':
+        expl=shap.LinearExplainer(est,bg_t);values=expl(x_t);scale='raw log-odds (before calibration)'
+    elif name=='Random Forest':
+        expl=shap.TreeExplainer(est);values=expl(x_t);scale='uncalibrated probability'
+    else:
+        expl=shap.TreeExplainer(est);values=expl(x_t);scale='raw log-odds (before calibration)'
     v=np.asarray(values.values);base=np.asarray(values.base_values)
     if v.ndim==3:v=v[:,:,1];base=base[:,1]
     if mask is not None:

@@ -9,7 +9,7 @@ router=APIRouter(prefix='/api/v1/business/{business_id}/forecast')
 @router.get('')
 def forecast(business_id:int,user:U,session:D,horizon:int=30):
     if horizon not in (7,14,30,60,90):raise HTTPException(422,"Unsupported forecast horizon")
-    b=access(session,user,business_id,True);m=latest(session,business_id);bundle=None
+    b=access(session,user,business_id);m=latest(session,business_id);bundle=None
     if b.opening_date>date.today():raise HTTPException(422,"Business opening date is in the future.")
     if m:
         try:bundle=load(m)

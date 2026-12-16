@@ -93,7 +93,7 @@ def invoice_view(i,paid_by_invoice,parties):
     return {**dump(i),'kind':parties[i.party_id].kind,'party_name':parties[i.party_id].name,'paid':paid,'outstanding':outstanding,'status':'paid' if not outstanding else 'overdue' if i.due_date<date.today() else 'partial' if paid else 'pending'}
 @router.get('/finance')
 def finance(business_id:int,user:U,session:D):
-    b=access(session,user,business_id,True); p=rows(session,Party,business_id); e=rows(session,Entry,business_id)
+    b=access(session,user,business_id); p=rows(session,Party,business_id); e=rows(session,Entry,business_id)
     paid=defaultdict(int)
     for x in e:
         if x.invoice_id is not None:paid[x.invoice_id]+=x.amount
