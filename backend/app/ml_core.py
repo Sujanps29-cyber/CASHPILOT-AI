@@ -234,6 +234,7 @@ def infer(bundle,rows,as_of):
     active=[r for r in rows if r['outstanding']>0]
     if not active:return []
     x=np.array([r['x'] for r in active]);p=calibrated(bundle,x);delays=bundle['regressor'].predict(x);lo,hi=bundle['residual_bounds'];out=[]
+    profile_cache={}
     for r,prob,d in zip(active,p,delays):
         # Model is issue-time, not a conditional survival model. Dates are operationally clamped, not recalibrated.
         earliest=max(as_of,r['issue']);raw=r['due']+timedelta(days=int(round(float(np.clip(d,-3650,3650)))))
@@ -245,7 +246,11 @@ def infer(bundle,rows,as_of):
         expired=raw<=as_of or end<=as_of
         method='issue_time_model'; recovery=None; cohort=None
         if expired:
-            profile,method,cohort=remaining_profile(r,rows,as_of)
+            age=max(0,(as_of-r['issue']).days);od=max(0,(as_of-r['due']).days);tier=2 if od>=90 else 1 if od>=30 else 0
+            key=(age,tier) if r['issue']<=as_of else (age,tier,r['id'])
+            if key not in profile_cache:
+                profile_cache[key]=remaining_profile(r,rows,as_of)
+            profile,method,cohort=profile_cache[key]
             expected_s,start_s,end_s=profile_dates(profile,as_of); recovery=sum(profile.values())
         else:
             expected_s,start_s,end_s=map(str,(expected,start,end))

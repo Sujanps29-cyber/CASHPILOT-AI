@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { RequestFn } from './api';
 import { IconPredictions, IconSearch } from './components/Icons';
 import {
@@ -189,12 +189,14 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
   const [model, setModel] = useState<Model | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [explanation, setExplanation] = useState<Explanation | null>(null);
+  const [explainingId, setExplainingId] = useState<number | null>(null);
   const [showTech, setShowTech] = useState(false);
   const [showAllShap, setShowAllShap] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const explanationRef = useRef<HTMLDivElement | null>(null);
 
   const money = (v: number) => formatMoney(v, business.currency);
 
@@ -207,6 +209,21 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
       setError(e instanceof Error ? e.message : 'Request failed');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function explainInvoice(invoiceId: number) {
+    setExplainingId(invoiceId);
+    setError('');
+    try {
+      setExplanation(await request<Explanation>(`${base}/predictions/${invoiceId}/explanation`));
+      requestAnimationFrame(() =>
+        explanationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed');
+    } finally {
+      setExplainingId(null);
     }
   }
 
@@ -677,6 +694,7 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
       )}
 
       {explanation && (
+        <div ref={explanationRef}>
         <Card
           title={`${mode === 'simple' ? 'What influenced this result' : 'Invoice explanation'} · ${
             result?.predictions.find((p) => p.invoice_id === explanation.invoice_id)
@@ -740,6 +758,7 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
             </table>
           </div>
         </Card>
+        </div>
       )}
 
       {result && (
@@ -843,18 +862,14 @@ export default function Predictions({ business, mode = 'simple', request }: Prop
                             <button
                               type="button"
                               className="secondary sm"
-                              disabled={busy}
-                              onClick={() =>
-                                void run(async () =>
-                                  setExplanation(
-                                    await request<Explanation>(
-                                      `${base}/predictions/${p.invoice_id}/explanation`
-                                    )
-                                  )
-                                )
-                              }
+                              disabled={busy || explainingId !== null}
+                              onClick={() => void explainInvoice(p.invoice_id)}
                             >
-                              {mode === 'simple' ? 'Why?' : 'Explain'}
+                              {explainingId === p.invoice_id
+                                ? 'Loading…'
+                                : mode === 'simple'
+                                  ? 'Why?'
+                                  : 'Explain'}
                             </button>
                           </td>
                         </tr>

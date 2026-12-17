@@ -9,14 +9,21 @@ import math
 
 def remaining_profile(row, rows, as_of):
     age=max(0,(as_of-row['issue']).days)
+    as_of_ord=as_of.toordinal()
+    cutoff_ord=as_of_ord-90-age
+    row_id=row['id']
     sample=[]
     for old in rows:
-        if old['id']==row['id']: continue
-        landmark=old['issue']+timedelta(days=age)
-        if landmark+timedelta(days=90)>as_of: continue
+        old_issue_ord=old['issue'].toordinal()
+        if old_issue_ord>cutoff_ord or old['id']==row_id: continue
+        landmark_ord=old_issue_ord+age
         settled=old['settled']
-        if settled is not None and settled<=landmark: continue
-        sample.append((settled-landmark).days if settled else None)
+        if settled is not None:
+            settled_ord=settled.toordinal()
+            if settled_ord<=landmark_ord: continue
+            sample.append(settled_ord-landmark_ord)
+        else:
+            sample.append(None)
     if len(sample)>=20:
         counts=Counter(d for d in sample if d is not None and 1<=d<=90)
         return {d:n/len(sample) for d,n in sorted(counts.items())},'matured_landmark',len(sample)

@@ -116,13 +116,22 @@ def build_forecast(b,parties,invoices,entries,as_of,h,bundle=None,model_version=
         amount=max(0,i.amount-paid[i.id]);total_payable+=amount;d=max(1,(i.due_date-as_of).days)
         if d<=h:obligations[d-1]+=amount
     scenarios={};collection=[]
+    open_rows=[r for r in data if r['outstanding']>0]
+    profile_cache={}
+    def cached_profile(r):
+        age=max(0,(as_of-r['issue']).days)
+        overdue=max(0,(as_of-r['due']).days)
+        tier=2 if overdue>=90 else 1 if overdue>=30 else 0
+        key=(age,tier) if r['issue']<=as_of else (age,tier,r['id'])
+        if key not in profile_cache:
+            profile_cache[key]=remaining_profile(r,data,as_of)
+        return profile_cache[key]
     for name in ('baseline','expected','optimistic','stress'):
         receipts=[0]*h
-        for r in data:
-            if r['outstanding']<=0:continue
+        for r in open_rows:
             p=pred.get(r['id']) if name!='baseline' else None
             if (p and p['collection_method']!='issue_time_model') or (not p and r['due']<=as_of):
-                weights,method,sample=remaining_profile(r,data,as_of)
+                weights,method,sample=cached_profile(r)
             else:
                 # Non-expired issue-time estimates use residual window; contractual fallback uses a 7-day spread.
                 center=max(1,(date.fromisoformat(p['expected_date'])-as_of).days) if p else max(1,(r['due']-as_of).days)
@@ -134,7 +143,8 @@ def build_forecast(b,parties,invoices,entries,as_of,h,bundle=None,model_version=
                 for d,w in weights.items():modified[max(1,d-7) if name=='optimistic' else d+14]+=w*(1.2 if name=='optimistic' else .5)
                 total=sum(modified.values());weights={d:w/max(1,total) for d,w in modified.items()}
             alloc=spread(r['outstanding'],weights,h)
-            receipts=[x+y for x,y in zip(receipts,alloc)]
+            for idx_d,val_d in enumerate(alloc):
+                if val_d:receipts[idx_d]+=val_d
             if name=='expected':collection.append({'invoice_id':r['id'],'reference':r['reference'],'outstanding':r['outstanding'],'method':method,'cohort_size':sample,'expected_in_horizon':sum(alloc),'unallocated':r['outstanding']-sum(alloc),'schedule':[{'day':d+1,'amount':v} for d,v in enumerate(alloc) if v]})
         points=[];cash=balance
         for j in range(h):

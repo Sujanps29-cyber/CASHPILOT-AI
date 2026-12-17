@@ -1,10 +1,11 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { API_BASE, type RequestFn } from './api';
 import {
   IconAlert,
   IconArrowDownRight,
   IconArrowUpRight,
   IconCheck,
+  IconClose,
   IconCustomers,
   IconDownload,
   IconInvoices,
@@ -116,8 +117,11 @@ export default function Finance({
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [edit, setEdit] = useState<Party | Invoice | Entry | null>(null);
+  const [editCollection, setEditCollection] = useState<'parties' | 'invoices' | 'transactions' | null>(null);
   const [pay, setPay] = useState<Invoice | null>(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const dashCacheRef = useRef<{ key: string; forecast: any; health: any; model: any } | null>(null);
 
   const base = `/business/${business.id}`;
   const today = localTodayISO();
@@ -127,7 +131,9 @@ export default function Finance({
 
   useEffect(() => {
     setEdit(null);
+    setEditCollection(null);
     setPay(null);
+    setConfirmDeleteKey(null);
     setQuery('');
     setPage(0);
     setNotice('');
@@ -136,6 +142,7 @@ export default function Finance({
     setDashHealth(null);
     setDashModel(null);
     setDashAdvanced(null);
+    dashCacheRef.current = null;
     load().catch((e) => setError(e instanceof Error ? e.message : 'Failed to load financial records'));
   }, [business.id]);
 
@@ -145,21 +152,27 @@ export default function Finance({
 
   useEffect(() => {
     if (tab !== 'Overview' || !data) return;
+    const cacheKey = `${business.id}:${dataSignature}`;
+    if (dashCacheRef.current?.key === cacheKey) {
+      setDashForecast(dashCacheRef.current.forecast);
+      setDashHealth(dashCacheRef.current.health);
+      setDashModel(dashCacheRef.current.model);
+      return;
+    }
     let active = true;
-    const calls: Promise<any>[] = [
+    Promise.allSettled([
       request<any>(`${base}/forecast?horizon=30`),
       request<any>(`${base}/maintenance`),
       request<any>(`${base}/ml/model`),
-    ];
-    if (data.transactions.length >= 10) {
-      calls.push(request<any>(`${base}/advanced?contamination=0.05`));
-    }
-    Promise.allSettled(calls).then(([fRes, mRes, modRes, advRes]) => {
+    ]).then(([fRes, mRes, modRes]) => {
       if (!active) return;
-      if (fRes?.status === 'fulfilled') setDashForecast(fRes.value);
-      if (mRes?.status === 'fulfilled') setDashHealth(mRes.value);
-      if (modRes?.status === 'fulfilled') setDashModel(modRes.value);
-      if (advRes?.status === 'fulfilled') setDashAdvanced(advRes.value);
+      const fc = fRes?.status === 'fulfilled' ? fRes.value : null;
+      const hl = mRes?.status === 'fulfilled' ? mRes.value : null;
+      const md = modRes?.status === 'fulfilled' ? modRes.value : null;
+      if (fc) setDashForecast(fc);
+      if (hl) setDashHealth(hl);
+      if (md) setDashModel(md);
+      dashCacheRef.current = { key: cacheKey, forecast: fc, health: hl, model: md };
     });
     return () => {
       active = false;
@@ -168,11 +181,26 @@ export default function Finance({
 
   useEffect(() => {
     setEdit(null);
+    setEditCollection(null);
     setPay(null);
+    setConfirmDeleteKey(null);
     setQuery('');
     setPage(0);
     setNotice('');
   }, [tab]);
+
+  useEffect(() => {
+    if (!edit && !pay) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !busy) {
+        setEdit(null);
+        setEditCollection(null);
+        setPay(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [edit, pay, busy]);
 
   useEffect(() => {
     setPage(0);
@@ -184,9 +212,12 @@ export default function Finance({
     setNotice('');
     try {
       await fn();
+      dashCacheRef.current = null;
       await load();
       setEdit(null);
+      setEditCollection(null);
       setPay(null);
+      setConfirmDeleteKey(null);
       setNotice(successMessage);
       notify?.(successMessage, 'positive');
     } catch (e) {
@@ -198,7 +229,7 @@ export default function Finance({
     }
   }
 
-  function submit(e: FormEvent<HTMLFormElement>, collection: string) {
+  function submit(e: FormEvent<HTMLFormElement>, collection: string, isEdit = false) {
     e.preventDefault();
     const form = e.currentTarget;
     const f = new FormData(form);
@@ -207,8 +238,9 @@ export default function Finance({
     void action(async () => {
       let body: unknown;
       if (collection === 'parties') {
+        const existingKind = isEdit ? (edit as Party | null)?.kind : undefined;
         body = {
-          kind: tab === 'Customers' ? 'customer' : 'supplier',
+          kind: existingKind || (tab === 'Customers' ? 'customer' : 'supplier'),
           name: s('name'),
           terms: Number(s('terms')),
           priority: Number(s('priority')),
@@ -240,17 +272,15 @@ export default function Finance({
       const path =
         collection === 'payments'
           ? `${base}/invoices/${pay!.id}/payments`
-          : `${base}/${collection}${edit ? `/${edit.id}` : ''}`;
+          : `${base}/${collection}${isEdit && edit ? `/${edit.id}` : ''}`;
 
-      await request(path, edit ? 'PATCH' : 'POST', body);
-      form.reset();
-    });
+      await request(path, isEdit && edit ? 'PATCH' : 'POST', body);
+      if (!isEdit) form.reset();
+    }, collection === 'payments' ? 'Payment recorded.' : isEdit ? 'Changes saved.' : 'Saved successfully.');
   }
 
   const remove = (collection: string, id: number) => {
-    if (window.confirm('Delete this record?')) {
-      void action(() => request(`${base}/${collection}/${id}`, 'DELETE'), 'Record deleted.');
-    }
+    void action(() => request(`${base}/${collection}/${id}`, 'DELETE'), 'Record deleted.');
   };
 
   const p = edit as Party | null;
@@ -258,11 +288,14 @@ export default function Finance({
   const tx = edit as Entry | null;
 
   const renderRowActions = (
-    collection: string,
+    collection: 'parties' | 'invoices' | 'transactions',
     row: Party | Invoice | Entry,
     locked = false
-  ) =>
-    !locked ? (
+  ) => {
+    if (locked) return null;
+    const key = `${collection}:${row.id}`;
+    const confirming = confirmDeleteKey === key;
+    return (
       <>
         <button
           type="button"
@@ -270,21 +303,46 @@ export default function Finance({
           disabled={busy}
           onClick={() => {
             setEdit(row);
+            setEditCollection(collection);
             setPay(null);
+            setConfirmDeleteKey(null);
           }}
         >
           Edit
         </button>
-        <button
-          type="button"
-          className="danger-ghost sm"
-          disabled={busy}
-          onClick={() => remove(collection, row.id)}
-        >
-          Delete
-        </button>
+        {confirming ? (
+          <>
+            <button
+              type="button"
+              className="sm"
+              style={{ backgroundColor: 'var(--danger)', color: '#fff' }}
+              disabled={busy}
+              onClick={() => remove(collection, row.id)}
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              className="ghost sm"
+              disabled={busy}
+              onClick={() => setConfirmDeleteKey(null)}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="danger-ghost sm"
+            disabled={busy}
+            onClick={() => setConfirmDeleteKey(key)}
+          >
+            Delete
+          </button>
+        )}
       </>
-    ) : null;
+    );
+  };
 
   const ledgerDerived = useMemo(() => {
     if (!data) return null;
@@ -1399,11 +1457,11 @@ export default function Finance({
               }
             />
 
-            <Card title={`${edit ? 'Edit' : 'Add'} ${tab === 'Customers' ? 'customer' : 'supplier'}`}>
+            <Card title={`Add ${tab === 'Customers' ? 'customer' : 'supplier'}`}>
               <form
-                key={tab + String(edit?.id)}
+                key={`${tab}-add`}
                 className="form-stack"
-                onSubmit={(e) => submit(e, 'parties')}
+                onSubmit={(e) => submit(e, 'parties', false)}
               >
                 <div className="form-grid">
                   <label>
@@ -1411,7 +1469,6 @@ export default function Finance({
                     <input
                       name="name"
                       required
-                      defaultValue={p?.name}
                       placeholder={tab === 'Customers' ? 'Customer name' : 'Supplier name'}
                     />
                   </label>
@@ -1422,7 +1479,7 @@ export default function Finance({
                       type="number"
                       min="0"
                       max="365"
-                      defaultValue={p?.terms ?? 30}
+                      defaultValue={30}
                       required
                     />
                   </label>
@@ -1433,24 +1490,15 @@ export default function Finance({
                       type="number"
                       min="1"
                       max="5"
-                      defaultValue={p?.priority ?? 3}
+                      defaultValue={3}
                       required
                     />
                   </label>
                 </div>
                 <div className="controls-row">
                   <button type="submit" disabled={busy}>
-                    Save
+                    {busy ? 'Saving…' : 'Save'}
                   </button>
-                  {edit && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setEdit(null)}
-                    >
-                      Cancel
-                    </button>
-                  )}
                 </div>
               </form>
             </Card>
@@ -1535,129 +1583,51 @@ export default function Finance({
               subtitle="Track customer receivables, supplier bills, and recorded payments."
             />
 
-            {pay ? (
-              <Card
-                title={`Record payment · ${pay.reference}`}
-                subtitle={`Outstanding balance: ${money(pay.outstanding)} (${pay.party_name})`}
+            <Card title="Add invoice">
+              <form
+                key="invoice-add"
+                className="form-stack"
+                onSubmit={(e) => submit(e, 'invoices', false)}
               >
-                <form
-                  key={`pay${pay.id}`}
-                  className="form-stack"
-                  onSubmit={(e) => submit(e, 'payments')}
-                >
-                  <div className="form-grid">
-                    <label>
-                      Payment reference
-                      <input name="reference" required placeholder="PAY-001" />
-                    </label>
-                    <label>
-                      Amount
-                      <input
-                        name="amount"
-                        required
-                        inputMode="decimal"
-                        defaultValue={toDecimalInput(pay.outstanding)}
-                      />
-                    </label>
-                    <label>
-                      Payment date
-                      <input name="day" type="date" defaultValue={today} required />
-                    </label>
-                  </div>
-                  <div className="controls-row">
-                    <button type="submit" disabled={busy}>
-                      Record payment
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setPay(null)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </Card>
-            ) : (
-              <Card title={`${edit ? 'Edit' : 'Add'} invoice`}>
-                <form
-                  key={`invoice${String(edit?.id)}`}
-                  className="form-stack"
-                  onSubmit={(e) => submit(e, 'invoices')}
-                >
-                  <div className="form-grid">
-                    <label>
-                      Customer / supplier
-                      <select
-                        name="party_id"
-                        required
-                        defaultValue={inv?.party_id ?? ''}
-                      >
-                        <option value="">Select party</option>
-                        {data.parties.map((party) => (
-                          <option key={party.id} value={party.id}>
-                            {party.name} ({party.kind})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Reference
-                      <input
-                        name="reference"
-                        required
-                        defaultValue={inv?.reference}
-                        placeholder="INV-1001"
-                      />
-                    </label>
-                    <label>
-                      Amount
-                      <input
-                        name="amount"
-                        inputMode="decimal"
-                        required
-                        defaultValue={toDecimalInput(inv?.amount)}
-                      />
-                    </label>
-                    <label>
-                      Issue date
-                      <input
-                        name="issue_date"
-                        type="date"
-                        defaultValue={inv?.issue_date ?? today}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Due date
-                      <input
-                        name="due_date"
-                        type="date"
-                        defaultValue={inv?.due_date ?? today}
-                        required
-                      />
-                    </label>
-                  </div>
-                  <div className="controls-row">
-                    <button type="submit" disabled={busy || !data.parties.length}>
-                      Save invoice
-                    </button>
-                    {edit && (
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setEdit(null)}
-                      >
-                        Cancel
-                      </button>
-                    )}
-                    {!data.parties.length && (
-                      <small>Add a customer or supplier first to create an invoice.</small>
-                    )}
-                  </div>
-                </form>
-              </Card>
-            )}
+                <div className="form-grid">
+                  <label>
+                    Customer / supplier
+                    <select name="party_id" required defaultValue="">
+                      <option value="">Select party</option>
+                      {data.parties.map((party) => (
+                        <option key={party.id} value={party.id}>
+                          {party.name} ({party.kind})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Reference
+                    <input name="reference" required placeholder="INV-1001" />
+                  </label>
+                  <label>
+                    Amount
+                    <input name="amount" inputMode="decimal" required placeholder="0.00" />
+                  </label>
+                  <label>
+                    Issue date
+                    <input name="issue_date" type="date" defaultValue={today} required />
+                  </label>
+                  <label>
+                    Due date
+                    <input name="due_date" type="date" defaultValue={today} required />
+                  </label>
+                </div>
+                <div className="controls-row">
+                  <button type="submit" disabled={busy || !data.parties.length}>
+                    {busy ? 'Saving…' : 'Save invoice'}
+                  </button>
+                  {!data.parties.length && (
+                    <small>Add a customer or supplier first to create an invoice.</small>
+                  )}
+                </div>
+              </form>
+            </Card>
 
             <div className="filter-bar">
               <label className="search-field">
@@ -1771,70 +1741,41 @@ export default function Finance({
             />
 
             <div className="split-grid">
-              <Card title={`${edit ? 'Edit' : 'Add'} transaction`}>
+              <Card title="Add transaction">
                 <form
-                  key={`tx${String(edit?.id)}`}
+                  key="tx-add"
                   className="form-stack"
-                  onSubmit={(e) => submit(e, 'transactions')}
+                  onSubmit={(e) => submit(e, 'transactions', false)}
                 >
                   <div className="form-grid">
                     <label>
                       Reference
-                      <input
-                        name="reference"
-                        required
-                        defaultValue={tx?.reference}
-                        placeholder="TXN-001"
-                      />
+                      <input name="reference" required placeholder="TXN-001" />
                     </label>
                     <label>
                       Direction
-                      <select name="direction" defaultValue={tx?.direction ?? 'inflow'}>
+                      <select name="direction" defaultValue="inflow">
                         <option value="inflow">Inflow</option>
                         <option value="outflow">Outflow</option>
                       </select>
                     </label>
                     <label>
                       Amount
-                      <input
-                        name="amount"
-                        required
-                        inputMode="decimal"
-                        defaultValue={toDecimalInput(tx?.amount)}
-                      />
+                      <input name="amount" required inputMode="decimal" placeholder="0.00" />
                     </label>
                     <label>
                       Date
-                      <input
-                        name="day"
-                        type="date"
-                        required
-                        defaultValue={tx?.day ?? today}
-                      />
+                      <input name="day" type="date" required defaultValue={today} />
                     </label>
                     <label>
                       Category
-                      <input
-                        name="category"
-                        required
-                        defaultValue={tx?.category}
-                        placeholder="Payroll, Rent, Sales…"
-                      />
+                      <input name="category" required placeholder="Payroll, Rent, Sales…" />
                     </label>
                   </div>
                   <div className="controls-row">
                     <button type="submit" disabled={busy}>
-                      Save transaction
+                      {busy ? 'Saving…' : 'Save transaction'}
                     </button>
-                    {edit && (
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setEdit(null)}
-                      >
-                        Cancel
-                      </button>
-                    )}
                   </div>
                 </form>
               </Card>
@@ -1947,6 +1888,235 @@ export default function Finance({
           </>
         );
       })()}
+      {/* Modal Dialog for Record Payment */}
+      {pay && (
+        <div
+          className="cp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Record payment for ${pay.reference}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setPay(null);
+          }}
+        >
+          <div className="cp-modal">
+            <div className="cp-modal-header">
+              <div>
+                <h3>Record payment · {pay.reference}</h3>
+                <small>
+                  {pay.party_name} · Outstanding {money(pay.outstanding)}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="icon-btn sm"
+                disabled={busy}
+                aria-label="Close modal"
+                onClick={() => setPay(null)}
+              >
+                <IconClose size={16} />
+              </button>
+            </div>
+            {error && (
+              <Banner tone="danger" role="alert">
+                {error}
+              </Banner>
+            )}
+            <form
+              key={`pay-modal-${pay.id}`}
+              className="form-stack"
+              onSubmit={(e) => submit(e, 'payments')}
+            >
+              <div className="form-grid">
+                <label>
+                  Payment reference
+                  <input
+                    name="reference"
+                    required
+                    defaultValue={`PAY-${pay.reference}-${String(Date.now()).slice(-4)}`}
+                    autoFocus
+                  />
+                </label>
+                <label>
+                  Amount
+                  <input
+                    name="amount"
+                    required
+                    inputMode="decimal"
+                    defaultValue={toDecimalInput(pay.outstanding)}
+                  />
+                </label>
+                <label>
+                  Payment date
+                  <input name="day" type="date" defaultValue={today} required />
+                </label>
+              </div>
+              <div className="controls-row">
+                <button type="submit" disabled={busy}>
+                  {busy ? 'Recording…' : 'Save payment'}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => setPay(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Dialog for Edit Party / Invoice / Transaction */}
+      {edit && editCollection && (
+        <div
+          className="cp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit record"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) {
+              setEdit(null);
+              setEditCollection(null);
+            }
+          }}
+        >
+          <div className="cp-modal">
+            <div className="cp-modal-header">
+              <div>
+                <h3>
+                  Edit{' '}
+                  {editCollection === 'parties'
+                    ? p?.kind === 'customer'
+                      ? 'customer'
+                      : 'supplier'
+                    : editCollection === 'invoices'
+                      ? `invoice · ${inv?.reference}`
+                      : `transaction · ${tx?.reference}`}
+                </h3>
+                <small>Changes save directly to your ledger.</small>
+              </div>
+              <button
+                type="button"
+                className="icon-btn sm"
+                disabled={busy}
+                aria-label="Close modal"
+                onClick={() => {
+                  setEdit(null);
+                  setEditCollection(null);
+                }}
+              >
+                <IconClose size={16} />
+              </button>
+            </div>
+            {error && (
+              <Banner tone="danger" role="alert">
+                {error}
+              </Banner>
+            )}
+            <form
+              key={`edit-modal-${editCollection}-${edit.id}`}
+              className="form-stack"
+              onSubmit={(e) => submit(e, editCollection, true)}
+            >
+              {editCollection === 'parties' && p && (
+                <div className="form-grid">
+                  <label>
+                    Name
+                    <input name="name" required defaultValue={p.name} autoFocus />
+                  </label>
+                  <label>
+                    Payment terms (days)
+                    <input name="terms" type="number" min="0" max="365" defaultValue={p.terms} required />
+                  </label>
+                  <label>
+                    Priority (5 highest)
+                    <input name="priority" type="number" min="1" max="5" defaultValue={p.priority} required />
+                  </label>
+                </div>
+              )}
+
+              {editCollection === 'invoices' && inv && (
+                <div className="form-grid">
+                  <label>
+                    Customer / supplier
+                    <select name="party_id" required defaultValue={inv.party_id}>
+                      {data.parties.map((party) => (
+                        <option key={party.id} value={party.id}>
+                          {party.name} ({party.kind})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Reference
+                    <input name="reference" required defaultValue={inv.reference} autoFocus />
+                  </label>
+                  <label>
+                    Amount
+                    <input name="amount" inputMode="decimal" required defaultValue={toDecimalInput(inv.amount)} />
+                  </label>
+                  <label>
+                    Issue date
+                    <input name="issue_date" type="date" defaultValue={inv.issue_date} required />
+                  </label>
+                  <label>
+                    Due date
+                    <input name="due_date" type="date" defaultValue={inv.due_date} required />
+                  </label>
+                </div>
+              )}
+
+              {editCollection === 'transactions' && tx && (
+                <div className="form-grid">
+                  <label>
+                    Reference
+                    <input name="reference" required defaultValue={tx.reference} autoFocus />
+                  </label>
+                  <label>
+                    Direction
+                    <select name="direction" defaultValue={tx.direction}>
+                      <option value="inflow">Inflow</option>
+                      <option value="outflow">Outflow</option>
+                    </select>
+                  </label>
+                  <label>
+                    Amount
+                    <input name="amount" required inputMode="decimal" defaultValue={toDecimalInput(tx.amount)} />
+                  </label>
+                  <label>
+                    Date
+                    <input name="day" type="date" required defaultValue={tx.day} />
+                  </label>
+                  <label>
+                    Category
+                    <input name="category" required defaultValue={tx.category} />
+                  </label>
+                </div>
+              )}
+
+              <div className="controls-row">
+                <button type="submit" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save changes'}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setEdit(null);
+                    setEditCollection(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

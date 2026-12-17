@@ -32,16 +32,20 @@ def maintenance(business_id:int,user:U,session:D):
         try:bundle=load(m)
         except HTTPException as e:
             if e.status_code!=409:raise
-    today=date.today(); data=snapshot(session,business_id)
+    today=date.today()
     if b.opening_date>today:raise HTTPException(422,'Business opening date is in the future.')
-    f=build_forecast(b,rows(session,Party,business_id),rows(session,Invoice,business_id),rows(session,Entry,business_id),today,30,bundle,m.id if bundle else None)
+    parties_list=rows(session,Party,business_id);invoices_list=rows(session,Invoice,business_id);entries_list=rows(session,Entry,business_id)
+    from .ml_core import prepare
+    try:data=prepare(parties_list,invoices_list,entries_list,today)
+    except ValueError as e:raise HTTPException(422,str(e))
+    f=build_forecast(b,parties_list,invoices_list,entries_list,today,30,bundle,m.id if bundle else None)
     drift={'status':'NO_COMPATIBLE_MODEL'}
     if bundle:
         if bundle.get('schema') == 'issue-time-v2-monetary':
             from .predictions import _business_v2_features
             from .features_v2 import apply_preprocessor
             open_ids = {str(r['id']) for r in data if r['outstanding'] > 0}
-            feats_v2 = _business_v2_features(rows(session, Party, business_id), rows(session, Invoice, business_id), rows(session, Entry, business_id), today, b.currency)
+            feats_v2 = _business_v2_features(parties_list, invoices_list, entries_list, today, b.currency)
             current = apply_preprocessor(bundle['imputer'], bundle['scaler'], np.array([feats_v2[oid]['x'] for oid in open_ids if oid in feats_v2], dtype=float)) if open_ids else np.empty((0, len(bundle.get('feature_names', []))))
             feat_names = bundle.get('feature_names', [])
         else:

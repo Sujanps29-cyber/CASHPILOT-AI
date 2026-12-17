@@ -5,7 +5,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel,Field
 from .shared import U,D
 from .finance import access,rows,Party,Invoice,Entry,get,commit
-from .forecasting import forecast
+from .predictions import latest,load
+from .forecast_core import build_forecast
 from .optimization_core import Obligation,compare
 router=APIRouter(prefix='/api/v1/business/{business_id}/optimization')
 class Terms(BaseModel):
@@ -27,11 +28,21 @@ def terms(business_id:int,invoice_id:int,data:Terms,user:U,session:D):
     commit(session);return {'ok':True}
 @router.post('/run')
 def run(business_id:int,data:Run,user:U,session:D):
-    f=forecast(business_id,user,session,data.horizon);today=date.fromisoformat(f['as_of']);ps={p.id:p for p in rows(session,Party,business_id)};paid=defaultdict(int)
-    for e in rows(session,Entry,business_id):
+    b=access(session,user,business_id);today=date.today()
+    if b.opening_date>today:raise HTTPException(422,'Business opening date is in the future.')
+    m=latest(session,business_id);bundle=None
+    if m:
+        try:bundle=load(m)
+        except HTTPException as e:
+            if e.status_code!=409:raise
+    parties_list=rows(session,Party,business_id);invoices_list=rows(session,Invoice,business_id);entries_list=rows(session,Entry,business_id)
+    try:f=build_forecast(b,parties_list,invoices_list,entries_list,today,data.horizon,bundle,m.id if bundle else None)
+    except ValueError as e:raise HTTPException(422,str(e))
+    ps={p.id:p for p in parties_list};paid=defaultdict(int)
+    for e in entries_list:
         if e.invoice_id is not None and e.day<=today:paid[e.invoice_id]+=e.amount
     items=[];outside=[]
-    for i in rows(session,Invoice,business_id):
+    for i in invoices_list:
         p=ps[i.party_id];a=i.amount-paid[i.id];due=(i.due_date-today).days;deadline=(i.discount_deadline-today).days if i.discount_deadline else 0
         if p.kind!='supplier' or a<=0:continue
         if i.issue_date>today or due>data.horizon:

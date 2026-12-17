@@ -96,7 +96,7 @@ def formulate(opening,reserve,net,items):
     return variables,constraints
 
 
-def milp(opening,reserve,net,items,time_limit=10000):
+def milp(opening,reserve,net,items,time_limit=4000):
     start=perf_counter()
     if mandatory_gap(opening,net):return evaluate(opening,reserve,net,items,{},'INFEASIBLE',start,'CBC MILP')
     try:from ortools.linear_solver import pywraplp
@@ -119,7 +119,7 @@ def milp(opening,reserve,net,items,time_limit=10000):
     result['secondary_status']='NOT_RUN_PRIMARY_NOT_OPTIMAL'
     result['delay_score']=sum(delay_score(i,plan.get(i.id),h) for i in items)
     # True lexicographic optimization: do not trade any primary cost for the tie-break.
-    remaining=time_limit-int((perf_counter()-start)*1000)
+    remaining=min(1500, time_limit-int((perf_counter()-start)*1000))
     if s==solver.OPTIMAL and remaining>0:
         primary=result['objective']; bound=solver.RowConstraint(primary,primary,'primary_optimum')
         for k,(_,_,_,c) in enumerate(variables):

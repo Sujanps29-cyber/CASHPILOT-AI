@@ -216,6 +216,7 @@ def _infer_v2(bundle, parties, invoices, entries, as_of, currency):
     delays = bundle['regressor'].predict(x_s)
     lo, hi = bundle['residual_bounds']
     out = []
+    profile_cache = {}
     for r, prob, d in zip(active, p, delays):
         earliest = max(as_of, r['issue'])
         raw = r['due'] + timedelta(days=int(round(float(np.clip(d, -3650, 3650)))))
@@ -232,7 +233,13 @@ def _infer_v2(bundle, parties, invoices, entries, as_of, currency):
         recovery = None
         cohort = None
         if expired:
-            profile, method, cohort = remaining_profile(r, data_v1, as_of)
+            age = max(0, (as_of - r['issue']).days)
+            od = max(0, (as_of - r['due']).days)
+            tier = 2 if od >= 90 else 1 if od >= 30 else 0
+            key = (age, tier) if r['issue'] <= as_of else (age, tier, r['id'])
+            if key not in profile_cache:
+                profile_cache[key] = remaining_profile(r, data_v1, as_of)
+            profile, method, cohort = profile_cache[key]
             expected_s, start_s, end_s = profile_dates(profile, as_of)
             recovery = sum(profile.values())
         else:

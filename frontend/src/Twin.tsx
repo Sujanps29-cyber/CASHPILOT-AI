@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { RequestFn } from './api';
 import type { AppMode } from './types';
 import { IconDownload, IconTwin } from './components/Icons';
@@ -200,6 +200,10 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
   const [page, setPage] = useState(0);
   const [comparison, setComparison] = useState<Run | null>(null);
   const [staleAssumptions, setStaleAssumptions] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
   const base = `/business/${business.id}/twin`;
   const money = (n: number | null | undefined) => formatMoney(n, business.currency);
@@ -222,7 +226,13 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
   }
 
   function change<K extends keyof A>(k: K, v: A[K]) {
-    setA((old) => ({ ...old, [k]: v }));
+    setA((old) => {
+      const next = { ...old, [k]: v };
+      if (k === 'horizon') {
+        next.emergency_day = Math.min(old.emergency_day, Number(v));
+      }
+      return next;
+    });
     if (run) setStaleAssumptions(true);
     setPage(0);
   }
@@ -267,7 +277,13 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
         })
       );
       setStaleAssumptions(false);
-      await refresh();
+      if (save) {
+        setName('');
+        await refresh();
+      }
+      requestAnimationFrame(() =>
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      );
     });
   }
 
@@ -496,7 +512,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
 
           <div className="controls-row">
             <button type="button" disabled={busy} onClick={() => simulate(false)}>
-              Run simulation
+              {busy ? 'Simulating…' : 'Run simulation'}
             </button>
             <input
               aria-label="Scenario name"
@@ -511,9 +527,14 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
               disabled={busy || !name.trim()}
               onClick={() => simulate(true)}
             >
-              Run and save snapshot
+              {busy ? 'Saving…' : 'Run and save snapshot'}
             </button>
           </div>
+          {err && (
+            <Banner tone="danger" role="alert">
+              {err}
+            </Banner>
+          )}
 
           <small>
             Changes apply when you run the simulation. Existing invoices are not resized by
@@ -555,7 +576,11 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
                         const v = await request<Run>(`${base}/scenarios/${s.id}`);
                         setRun(v);
                         setA(v.assumptions);
+                        setStaleAssumptions(false);
                         setPage(0);
+                        requestAnimationFrame(() =>
+                          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        );
                       })
                     }
                   >
@@ -573,40 +598,93 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
                   >
                     Compare
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="secondary sm"
-                    onClick={() => {
-                      const nextName = window.prompt('New name', s.name);
-                      if (nextName?.trim()) {
-                        void action(async () => {
-                          await request(`${base}/scenarios/${s.id}`, 'PATCH', {
-                            name: nextName.trim(),
-                          });
-                          await refresh();
-                        });
-                      }
-                    }}
-                  >
-                    Rename
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="danger-ghost sm"
-                    onClick={() => {
-                      if (window.confirm('Delete this saved scenario?')) {
-                        void action(async () => {
-                          await request(`${base}/scenarios/${s.id}`, 'DELETE');
-                          await refresh();
-                          if (comparison?.saved_id === s.id) setComparison(null);
-                        });
-                      }
-                    }}
-                  >
-                    Delete
-                  </button>
+                  {editingId === s.id ? (
+                    <>
+                      <input
+                        aria-label="Rename scenario"
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        maxLength={100}
+                        style={{ width: 160 }}
+                      />
+                      <button
+                        type="button"
+                        className="sm"
+                        disabled={busy || !editingName.trim()}
+                        onClick={() =>
+                          void action(async () => {
+                            await request(`${base}/scenarios/${s.id}`, 'PATCH', {
+                              name: editingName.trim(),
+                            });
+                            setEditingId(null);
+                            await refresh();
+                          })
+                        }
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary sm"
+                        disabled={busy}
+                        onClick={() => setEditingId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="secondary sm"
+                      onClick={() => {
+                        setEditingId(s.id);
+                        setEditingName(s.name);
+                        setConfirmDeleteId(null);
+                      }}
+                    >
+                      Rename
+                    </button>
+                  )}
+                  {confirmDeleteId === s.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="danger-ghost sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void action(async () => {
+                            await request(`${base}/scenarios/${s.id}`, 'DELETE');
+                            setConfirmDeleteId(null);
+                            await refresh();
+                            if (comparison?.saved_id === s.id) setComparison(null);
+                          })
+                        }
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary sm"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="danger-ghost sm"
+                      onClick={() => {
+                        setConfirmDeleteId(s.id);
+                        setEditingId(null);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -617,6 +695,7 @@ export default function Twin({ business, mode = 'simple', request }: Props) {
       {busy && <SkeletonCard lines={4} />}
       {run && (
         <>
+          <div ref={resultsRef} />
           {staleAssumptions && (
             <Banner tone="warning">
               Assumptions updated above. Click <strong>Run simulation</strong> to refresh these results.

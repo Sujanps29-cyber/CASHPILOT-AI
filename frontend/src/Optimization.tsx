@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { RequestFn } from './api';
 import type { AppMode } from './types';
 import { IconDownload } from './components/Icons';
@@ -105,15 +105,35 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
   const [selected, setSelected] = useState('CBC MILP');
   const [showCompare, setShowCompare] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [invoice, setInvoice] = useState('');
   const [late, setLate] = useState('0');
   const [discount, setDiscount] = useState('0');
   const [deadline, setDeadline] = useState('');
   const [notice, setNotice] = useState('');
   const [page, setPage] = useState(0);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
   const base = `/business/${business.id}`;
   const money = (n: number | undefined | null) => formatMoney(n, business.currency);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingInvoices(true);
+    request<{ invoices: Invoice[] }>(`${base}/finance`)
+      .then((res) => {
+        if (active) {
+          setInvoices(res.invoices.filter((i) => i.kind === 'supplier' && i.outstanding > 0));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingInvoices(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [business.id]);
 
   async function execute(fn: () => Promise<void>) {
     setBusy(true);
@@ -140,6 +160,9 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
           opening_override: opening === '' ? null : parseMinorUnits(opening),
           emergency_cost: parseMinorUnits(emergency),
         })
+      );
+      requestAnimationFrame(() =>
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       );
     });
 
@@ -321,7 +344,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
             <button
               type="button"
               className="secondary sm"
-              disabled={busy}
+              disabled={busy || loadingInvoices}
               onClick={() =>
                 void execute(async () => {
                   setInvoices(
@@ -332,7 +355,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                 })
               }
             >
-              Load supplier invoices
+              {loadingInvoices ? 'Loading…' : 'Refresh supplier invoices'}
             </button>
           }
         >
@@ -370,7 +393,13 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
                     setDeadline(inv?.discount_deadline ?? '');
                   }}
                 >
-                  <option value="">Select invoice</option>
+                  <option value="">
+                    {loadingInvoices
+                      ? 'Loading supplier bills…'
+                      : invoices.length === 0
+                        ? 'No open supplier bills'
+                        : 'Select invoice'}
+                  </option>
                   {invoices.map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.reference} · {i.party_name}
@@ -418,6 +447,7 @@ export default function Optimization({ business, mode = 'simple', request }: Pro
 
       {data && (
         <>
+          <div ref={resultsRef} />
           {mode === 'simple' && r && (
             <Card
               title="Recommended payment plan summary"

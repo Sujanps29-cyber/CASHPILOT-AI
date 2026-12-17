@@ -9,7 +9,8 @@ from sqlalchemy import ForeignKey, String, JSON, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 from .shared import Base,U,D
 from .finance import access,rows,get,commit,Party,Invoice,Entry
-from .forecasting import forecast
+from .predictions import latest,load
+from .forecast_core import build_forecast
 from .optimization_core import Obligation,compare
 
 router=APIRouter(prefix='/api/v1/business/{business_id}/twin')
@@ -78,12 +79,22 @@ def simulate_core(f,items,a):
 
 @router.post('/simulate')
 def simulate(business_id:int,data:Simulate,user:U,session:D):
-    access(session,user,business_id,True); f=forecast(business_id,user,session,data.horizon);today=date.fromisoformat(f['as_of'])
+    b=access(session,user,business_id,bool(data.save_name))
+    if b.opening_date>date.today():raise HTTPException(422,'Business opening date is in the future.')
     if data.emergency_cost and data.emergency_day>data.horizon:raise HTTPException(422,'Emergency day must be within horizon')
-    ps={p.id:p for p in rows(session,Party,business_id)};paid=defaultdict(int)
-    for e in rows(session,Entry,business_id):
+    m=latest(session,business_id);bundle=None
+    if m:
+        try:bundle=load(m)
+        except HTTPException as e:
+            if e.status_code!=409:raise
+    parties_list=rows(session,Party,business_id);invoices=rows(session,Invoice,business_id);entries=rows(session,Entry,business_id)
+    today=date.today()
+    try:f=build_forecast(b,parties_list,invoices,entries,today,data.horizon,bundle,m.id if bundle else None)
+    except ValueError as e:raise HTTPException(422,str(e))
+    ps={p.id:p for p in parties_list};paid=defaultdict(int)
+    for e in entries:
         if e.invoice_id is not None and e.day<=today:paid[e.invoice_id]+=e.amount
-    invoices=rows(session,Invoice,business_id); by_id={i.id:i for i in invoices}
+    by_id={i.id:i for i in invoices}
     for c in f['collection']:
         p=ps[by_id[c['invoice_id']].party_id];c.update(customer_id=p.id,customer_name=p.name)
     items=[]
